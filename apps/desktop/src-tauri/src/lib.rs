@@ -5,6 +5,7 @@
 //! d'exécution arbitraire n'est exposée au frontend.
 
 mod commands;
+mod terminal;
 
 use devpilot_engine::core::{Event, EventSink};
 use devpilot_engine::Engine;
@@ -77,6 +78,7 @@ pub fn run() {
         .expect("construction de l'application")
         .run(move |_app, event| {
             if let tauri::RunEvent::Exit = event {
+                terminal::close_all();
                 // Arrêt propre des processus démarrés par cette instance.
                 let e = engine.clone();
                 tauri::async_runtime::block_on(async move {

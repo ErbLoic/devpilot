@@ -17,6 +17,9 @@ tauri-build = { version = "2", features = [] }
 devpilot-engine.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
+portable-pty = "0.8"
+base64 = "0.22"
+which.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

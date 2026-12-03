@@ -19,6 +19,7 @@ import { PlannedPage } from "./pages/Planned";
 import { ProjectsPage } from "./pages/Projects";
 import { SettingsPage } from "./pages/Settings";
 import { SymfonyPage } from "./pages/Symfony";
+import { TerminalPage } from "./pages/Terminal";
 import { SystemPage } from "./pages/System";
 import { WorkflowsPage } from "./pages/Workflows";
 
@@ -117,7 +118,8 @@ export default function App() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="min-h-0 flex-1 overflow-auto" key={page}>
+        <TerminalPage visible={page === "terminal"} />
+        <main className={page === "terminal" ? "hidden" : "min-h-0 flex-1 overflow-auto"} key={page}>
           <div className="animate-fade-in">
             {page === "overview" && <OverviewPage />}
             {page === "projects" && <ProjectsPage />}
@@ -130,7 +132,6 @@ export default function App() {
             {page === "settings" && <SettingsPage />}
             {page === "databases" && <PlannedPage page="databases" />}
             {page === "api" && <ApiClientPage />}
-            {page === "terminal" && <PlannedPage page="terminal" />}
             {page === "devtools" && <DevToolsPage />}
           </div>
         </main>
