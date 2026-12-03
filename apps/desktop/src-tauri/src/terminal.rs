@@ -28,6 +28,7 @@ fn err(e: impl std::fmt::Display) -> ErrorReport {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[allow(clippy::enum_variant_names)] // noms des shells tels qu'affichés
 pub enum Shell {
     Cmd,
     PowerShell,
