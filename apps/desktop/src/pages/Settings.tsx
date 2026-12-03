@@ -58,6 +58,8 @@ export function SettingsPage() {
           </div>
         </Card>
 
+        <DesktopIntegration />
+
         <GitLabAccounts />
         <GitHubAccounts />
         <ForgeNotifications />
@@ -244,6 +246,45 @@ function ForgeNotifications() {
           <span className="text-muted-foreground">minutes (minimum 2, limites d'API respectées)</span>
         </div>
         <p className="text-[11px] text-muted-foreground">Uniquement quand des comptes sont configurés. Chaque événement n'est notifié qu'une fois ; l'historique est dans la cloche de la barre supérieure.</p>
+      </div>
+    </Card>
+  );
+}
+
+function DesktopIntegration() {
+  const qc = useQueryClient();
+  const { data } = useQuery<{ autostart: boolean; shortcut: string; default_shortcut: string }>({ queryKey: ["desktop-settings"], queryFn: () => call("desktop_settings") });
+  const [sc, setSc] = useState<string | null>(null);
+  const value = sc ?? data?.shortcut ?? "";
+  const refresh = () => qc.invalidateQueries({ queryKey: ["desktop-settings"] });
+
+  const saveShortcut = (v: string) =>
+    call("set_global_shortcut", { shortcut: v })
+      .then(() => { toast.success(v ? `Raccourci ${v} actif` : "Raccourci désactivé"); setSc(null); refresh(); })
+      .catch((e) => toast.error(errorMessage(e)));
+
+  return (
+    <Card>
+      <CardHeader title="Intégration Windows" />
+      <div className="space-y-4 p-4 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={!!data?.autostart}
+            onChange={(e) => call("set_autostart", { enabled: e.target.checked }).then(refresh).catch((x) => toast.error(errorMessage(x)))}
+          />
+          Lancer DevPilot à l'ouverture de session (dans la zone de notification)
+        </label>
+        <div>
+          <label htmlFor="global-shortcut" className="mb-1 block text-muted-foreground">Raccourci global pour afficher / masquer DevPilot</label>
+          <div className="flex gap-2">
+            <Input id="global-shortcut" className="max-w-56" value={value} placeholder="désactivé" onChange={(e) => setSc(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveShortcut(value.trim()); }} />
+            <Button size="sm" onClick={() => saveShortcut(value.trim())}>Appliquer</Button>
+            <Button size="sm" variant="ghost" onClick={() => saveShortcut(data?.default_shortcut ?? "Ctrl+Alt+D")}>Par défaut</Button>
+            <Button size="sm" variant="ghost" onClick={() => saveShortcut("")}>Désactiver</Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Format : Ctrl+Alt+D, CommandOrControl+Shift+K… Au moins un modificateur.</p>
+        </div>
       </div>
     </Card>
   );

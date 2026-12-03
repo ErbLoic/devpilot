@@ -1426,6 +1426,9 @@ async fn wsl_status() -> R<Value> {
 pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         cancel_task,
+        crate::desktop::desktop_settings,
+        crate::desktop::set_autostart,
+        crate::desktop::set_global_shortcut,
         forge_notif_settings,
         github_pr_detail,
         http_send,

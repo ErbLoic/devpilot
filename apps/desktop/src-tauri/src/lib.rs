@@ -5,6 +5,7 @@
 //! d'exécution arbitraire n'est exposée au frontend.
 
 mod commands;
+mod desktop;
 mod terminal;
 
 use devpilot_engine::core::{Event, EventSink};
@@ -46,7 +47,16 @@ pub fn run() {
 
     let engine_for_watch = engine.clone();
     tauri::Builder::default()
+        // Doit être le premier plugin : une 2e instance réveille la première.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app);
+        }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![desktop::AUTOSTART_ARG]),
+        ))
         .manage(AppState {
             engine: engine.clone(),
         })
@@ -54,6 +64,12 @@ pub fn run() {
             let _ = sink.app.set(app.handle().clone());
             build_tray(app.handle())?;
             spawn_forge_watcher(app.handle().clone(), engine_for_watch.clone());
+            desktop::init(app.handle());
+            // Lancé à l'ouverture de session : rester discret dans la zone de notification.
+            // (fenêtre créée masquée dans tauri.conf.json, sans flash).
+            if !std::env::args().any(|a| a == desktop::AUTOSTART_ARG) {
+                show_main(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
