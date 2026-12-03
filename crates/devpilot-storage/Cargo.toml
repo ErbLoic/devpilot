@@ -1,0 +1,20 @@
+[package]
+name = "devpilot-storage"
+description = "Stockage SQLite de DevPilot (projets, historiques, notifications, préférences)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-config.workspace = true
+devpilot-security.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
