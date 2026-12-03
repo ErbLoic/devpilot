@@ -1,0 +1,19 @@
+[package]
+name = "devpilot-docker"
+description = "Pilotage de Docker et Docker Compose via la CLI Docker de l'environnement du projet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-executor.workspace = true
+devpilot-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
