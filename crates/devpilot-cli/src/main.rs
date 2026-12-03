@@ -729,7 +729,7 @@ pub enum DbCmd {
     Add {
         #[arg(long)]
         name: String,
-        #[arg(long, value_parser = ["mysql", "postgres", "sqlite"])]
+        #[arg(long, value_parser = ["mysql", "postgres", "sqlite", "mssql"])]
         kind: String,
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
@@ -746,6 +746,12 @@ pub enum DbCmd {
         writable: bool,
         #[arg(long)]
         password_stdin: bool,
+        /// SQL Server : authentification Windows intégrée.
+        #[arg(long)]
+        windows_auth: bool,
+        /// SQL Server local (Docker) : accepter un certificat auto-signé.
+        #[arg(long)]
+        trust_cert: bool,
     },
     Remove {
         name: String,

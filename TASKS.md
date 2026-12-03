@@ -65,7 +65,8 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ Tests frontend Vitest (23) + tests Rust (82) en CI
 
 ## Restant
-- ⏳ Database : import / restauration de dump (volontairement non automatisé), SQL Server
+- ✅ SQL Server (tiberius) : authentification SQL ou Windows intégrée, TLS via le magasin Windows, certificat auto-signé accepté uniquement en local, lecture seule par transaction annulée
+- ⏳ Database : import / restauration de dump, dump SQL Server (BACKUP DATABASE côté serveur)
 - ⏳ Phase 5 : installateur signé, version portable packagée, raccourcis globaux, démarrage automatique, tests E2E, audit d'accessibilité
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)

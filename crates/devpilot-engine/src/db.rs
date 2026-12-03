@@ -18,6 +18,8 @@ pub enum DbKind {
     Mysql,
     Postgres,
     Sqlite,
+    /// Microsoft SQL Server (Azure SQL compatible).
+    Mssql,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +43,12 @@ pub struct DbConnection {
     pub environment: String,
     #[serde(default)]
     pub project: Option<String>,
+    /// SQL Server : authentification Windows intégrée (sans mot de passe).
+    #[serde(default)]
+    pub windows_auth: bool,
+    /// SQL Server : accepter un certificat auto-signé. Refusé pour une base non locale.
+    #[serde(default)]
+    pub trust_server_certificate: bool,
 }
 
 impl DbConnection {
@@ -164,6 +172,7 @@ fn quote_ident(kind: DbKind, name: &str) -> Result<String> {
     }
     Ok(match kind {
         DbKind::Mysql => format!("`{}`", name.replace('`', "``")),
+        DbKind::Mssql => format!("[{}]", name.replace(']', "]]")),
         _ => format!("\"{}\"", name.replace('"', "\"\"")),
     })
 }
@@ -250,6 +259,12 @@ impl Engine {
                 "nom de connexion requis".into(),
             ));
         }
+        if c.trust_server_certificate && !c.is_local() {
+            // Jamais de contournement TLS vers une base distante.
+            return Err(DevPilotError::Forbidden(
+                "« faire confiance au certificat » n'est autorisé que pour une base locale".into(),
+            ));
+        }
         if c.kind == DbKind::Sqlite && c.path.as_deref().unwrap_or("").is_empty() {
             return Err(DevPilotError::InvalidConfig(
                 "chemin du fichier SQLite requis".into(),
@@ -309,7 +324,7 @@ impl Engine {
                 if c.port == 0 { 5432 } else { c.port },
                 enc(if db.is_empty() { "postgres" } else { db })
             ),
-            DbKind::Sqlite => String::new(),
+            DbKind::Sqlite | DbKind::Mssql => String::new(),
         })
     }
 
@@ -416,6 +431,7 @@ impl Engine {
                 )
                 .await?
             }
+            DbKind::Mssql => mssql::run(&c, database, sql, read).await?,
             DbKind::Postgres => {
                 use sqlx::Connection as _;
                 let mut conn = tokio::time::timeout(
@@ -462,6 +478,7 @@ impl Engine {
             DbKind::Mysql => "SELECT VERSION() AS version",
             DbKind::Postgres => "SELECT version() AS version",
             DbKind::Sqlite => "SELECT sqlite_version() AS version",
+            DbKind::Mssql => "SELECT @@VERSION AS version",
         };
         let r = self.db_query(name, None, sql, false).await?;
         Ok(r.rows
@@ -479,6 +496,9 @@ impl Engine {
                 "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1"
             }
             DbKind::Sqlite => return Ok(vec!["main".into()]),
+            DbKind::Mssql => {
+                "SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1 ORDER BY name"
+            }
         };
         Ok(first_column(self.db_query(name, None, sql, false).await?))
     }
@@ -489,6 +509,7 @@ impl Engine {
             DbKind::Mysql => "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE' OR Table_type = 'VIEW'",
             DbKind::Postgres => "SELECT CASE WHEN table_schema = 'public' THEN table_name ELSE table_schema || '.' || table_name END FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema <> 'public', 1",
             DbKind::Sqlite => "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            DbKind::Mssql => "SELECT CASE WHEN TABLE_SCHEMA = 'dbo' THEN TABLE_NAME ELSE TABLE_SCHEMA + '.' + TABLE_NAME END FROM INFORMATION_SCHEMA.TABLES ORDER BY CASE WHEN TABLE_SCHEMA = 'dbo' THEN 0 ELSE 1 END, 1",
         };
         Ok(first_column(
             self.db_query(name, database, sql, false).await?,
@@ -512,6 +533,25 @@ impl Engine {
                         false,
                     )
                     .await?;
+                Ok(r.rows
+                    .iter()
+                    .map(|x| ColumnInfo {
+                        name: s(&x[0]),
+                        data_type: s(&x[1]),
+                        nullable: s(&x[2]) == "YES",
+                        key: s(&x[3]),
+                        default: x.get(4).filter(|v| !v.is_null()).map(s),
+                    })
+                    .collect())
+            }
+            DbKind::Mssql => {
+                let (schema, t) = table.split_once('.').unwrap_or(("dbo", table));
+                let sql = format!(
+                    "SELECT c.COLUMN_NAME, c.DATA_TYPE, c.IS_NULLABLE, CASE WHEN k.COLUMN_NAME IS NULL THEN '' ELSE 'PRI' END, c.COLUMN_DEFAULT                      FROM INFORMATION_SCHEMA.COLUMNS c LEFT JOIN (SELECT ku.TABLE_SCHEMA, ku.TABLE_NAME, ku.COLUMN_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc                      JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE ku ON tc.CONSTRAINT_NAME = ku.CONSTRAINT_NAME AND tc.TABLE_SCHEMA = ku.TABLE_SCHEMA WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY') k                      ON k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME AND k.COLUMN_NAME = c.COLUMN_NAME                      WHERE c.TABLE_SCHEMA = N'{}' AND c.TABLE_NAME = N'{}' ORDER BY c.ORDINAL_POSITION",
+                    schema.replace('\'', "''"),
+                    t.replace('\'', "''")
+                );
+                let r = self.db_query(name, database, &sql, false).await?;
                 Ok(r.rows
                     .iter()
                     .map(|x| ColumnInfo {
@@ -580,11 +620,25 @@ impl Engine {
     ) -> Result<QueryResult> {
         let c = self.db_connection(name)?;
         let ident = match (c.kind, table.split_once('.')) {
-            (DbKind::Postgres, Some((sc, t))) => {
+            (DbKind::Postgres | DbKind::Mssql, Some((sc, t))) => {
                 format!("{}.{}", quote_ident(c.kind, sc)?, quote_ident(c.kind, t)?)
             }
             _ => quote_ident(c.kind, table)?,
         };
+        if c.kind == DbKind::Mssql {
+            // SQL Server : pagination OFFSET … FETCH (pas de LIMIT).
+            return self
+                .db_query(
+                    name,
+                    database,
+                    &format!(
+                        "SELECT * FROM {ident} ORDER BY (SELECT NULL) OFFSET {offset} ROWS FETCH NEXT {} ROWS ONLY",
+                        limit.clamp(1, 1000)
+                    ),
+                    false,
+                )
+                .await;
+        }
         self.db_query(
             name,
             database,
@@ -611,6 +665,11 @@ impl Engine {
                 (DbKind::Mysql, 3306)
             } else if img.contains("postgres") || img.contains("postgis") {
                 (DbKind::Postgres, 5432)
+            } else if img.contains("mssql")
+                || img.contains("sql-server")
+                || img.contains("azure-sql-edge")
+            {
+                (DbKind::Mssql, 1433)
             } else {
                 continue;
             };
@@ -656,6 +715,11 @@ impl Engine {
         let db = database.unwrap_or(&c.database).to_string();
         let pw = SecretStore::get(&c.secret_key())?.unwrap_or_default();
         let out = match c.kind {
+            DbKind::Mssql => {
+                return Err(DevPilotError::Other(
+                    "dump SQL Server non pris en charge par DevPilot : utilisez BACKUP DATABASE côté serveur ou SSMS (export de script)".into(),
+                ))
+            }
             DbKind::Sqlite => {
                 let path = c.path.clone().unwrap_or_default();
                 let d = dest.to_path_buf();
@@ -755,11 +819,7 @@ where
     let mut truncated = false;
     while let Some(r) = stream.try_next().await.map_err(db_err)? {
         if columns.is_empty() {
-            columns = r
-                .columns()
-                .iter()
-                .map(|c| c.name().to_string())
-                .collect();
+            columns = r.columns().iter().map(|c| c.name().to_string()).collect();
         }
         if rows.len() >= MAX_ROWS {
             truncated = true;
@@ -789,6 +849,176 @@ fn s(v: &Value) -> String {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
         other => other.to_string(),
+    }
+}
+
+/// Microsoft SQL Server via tiberius (TDS). TLS via le magasin de
+/// certificats Windows (SChannel).
+mod mssql {
+    use super::*;
+    use tiberius::{AuthMethod, Client, ColumnData, Config, EncryptionLevel, QueryItem};
+    use tokio::net::TcpStream;
+    use tokio_util::compat::TokioAsyncWriteCompatExt;
+
+    type Conn = Client<tokio_util::compat::Compat<TcpStream>>;
+
+    pub(super) async fn run(
+        c: &DbConnection,
+        database: Option<&str>,
+        sql: &str,
+        read: bool,
+    ) -> Result<QueryResult> {
+        let mut cfg = Config::new();
+        cfg.host(&c.host);
+        cfg.port(if c.port == 0 { 1433 } else { c.port });
+        let db = database.unwrap_or(&c.database);
+        if !db.is_empty() {
+            cfg.database(db);
+        }
+        cfg.application_name("DevPilot");
+        cfg.encryption(EncryptionLevel::Required);
+        if c.trust_server_certificate && c.is_local() {
+            cfg.trust_cert();
+        }
+        if c.windows_auth {
+            #[cfg(windows)]
+            cfg.authentication(AuthMethod::Integrated);
+            #[cfg(not(windows))]
+            return Err(DevPilotError::Other(
+                "authentification Windows indisponible".into(),
+            ));
+        } else {
+            let pw = SecretStore::get(&c.secret_key())?.unwrap_or_default();
+            cfg.authentication(AuthMethod::sql_server(&c.user, &pw));
+        }
+        let tcp = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(cfg.get_addr()))
+            .await
+            .map_err(|_| db_err("délai de connexion dépassé"))?
+            .map_err(db_err)?;
+        tcp.set_nodelay(true).ok();
+        let mut client = Client::connect(cfg, tcp.compat_write()).await.map_err(|e| {
+            let m = e.to_string();
+            if m.to_lowercase().contains("certificat") || m.to_lowercase().contains("certificate") {
+                db_err(format!("{m} — certificat non reconnu ; pour une instance locale (Docker), cochez « faire confiance au certificat »"))
+            } else {
+                db_err(m)
+            }
+        })?;
+        if read && c.read_only {
+            // Pas de session en lecture seule sous SQL Server : la lecture
+            // s'exécute dans une transaction systématiquement annulée.
+            client
+                .simple_query("BEGIN TRANSACTION")
+                .await
+                .map_err(db_err)?
+                .into_results()
+                .await
+                .map_err(db_err)?;
+            let r = collect(&mut client, sql).await;
+            if let Ok(st) = client
+                .simple_query("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+                .await
+            {
+                let _ = st.into_results().await;
+            }
+            return r;
+        }
+        if !read {
+            let r = client.execute(sql, &[]).await.map_err(db_err)?;
+            return Ok(QueryResult {
+                columns: vec![],
+                rows: vec![],
+                affected: Some(r.total()),
+                truncated: false,
+                duration_ms: 0,
+            });
+        }
+        collect(&mut client, sql).await
+    }
+
+    async fn collect(client: &mut Conn, sql: &str) -> Result<QueryResult> {
+        use futures::TryStreamExt;
+        let mut stream = client.simple_query(sql).await.map_err(db_err)?;
+        let mut columns = Vec::new();
+        let mut rows = Vec::new();
+        let mut truncated = false;
+        let mut sets = 0;
+        while let Some(item) = stream.try_next().await.map_err(db_err)? {
+            match item {
+                QueryItem::Metadata(m) => {
+                    sets += 1;
+                    if sets == 1 {
+                        columns = m.columns().iter().map(|c| c.name().to_string()).collect();
+                    }
+                }
+                // Seul le premier jeu de résultats est affiché.
+                QueryItem::Row(r) if sets == 1 => {
+                    if rows.len() >= MAX_ROWS {
+                        truncated = true;
+                    } else {
+                        rows.push(r.into_iter().map(cell).collect());
+                    }
+                }
+                QueryItem::Row(_) => {}
+            }
+        }
+        Ok(QueryResult {
+            columns,
+            rows,
+            affected: None,
+            truncated,
+            duration_ms: 0,
+        })
+    }
+
+    pub(super) fn cell(v: ColumnData<'static>) -> Value {
+        use tiberius::FromSql;
+        let text = |s: String| Value::String(s);
+        match &v {
+            ColumnData::U8(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::I16(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::I32(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::I64(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::F32(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::F64(x) => x.map(Value::from).unwrap_or(Value::Null),
+            ColumnData::Bit(x) => x.map(Value::Bool).unwrap_or(Value::Null),
+            ColumnData::String(x) => x
+                .as_ref()
+                .map(|s| text(s.to_string()))
+                .unwrap_or(Value::Null),
+            ColumnData::Guid(x) => x.map(|g| text(g.to_string())).unwrap_or(Value::Null),
+            ColumnData::Binary(x) => x
+                .as_ref()
+                .map(|b| text(format!("<{} octets>", b.len())))
+                .unwrap_or(Value::Null),
+            ColumnData::Numeric(x) => x.map(|n| text(n.to_string())).unwrap_or(Value::Null),
+            ColumnData::Xml(x) => x
+                .as_ref()
+                .map(|s| text(s.to_string()))
+                .unwrap_or(Value::Null),
+            ColumnData::DateTime(_) | ColumnData::SmallDateTime(_) | ColumnData::DateTime2(_) => {
+                chrono::NaiveDateTime::from_sql(&v)
+                    .ok()
+                    .flatten()
+                    .map(|d| text(d.to_string()))
+                    .unwrap_or(Value::Null)
+            }
+            ColumnData::Date(_) => chrono::NaiveDate::from_sql(&v)
+                .ok()
+                .flatten()
+                .map(|d| text(d.to_string()))
+                .unwrap_or(Value::Null),
+            ColumnData::Time(_) => chrono::NaiveTime::from_sql(&v)
+                .ok()
+                .flatten()
+                .map(|d| text(d.to_string()))
+                .unwrap_or(Value::Null),
+            ColumnData::DateTimeOffset(_) => chrono::DateTime::<chrono::Utc>::from_sql(&v)
+                .ok()
+                .flatten()
+                .map(|d| text(d.to_rfc3339()))
+                .unwrap_or(Value::Null),
+        }
     }
 }
 
@@ -822,6 +1052,45 @@ mod tests {
     }
 
     #[test]
+    fn mssql_specifics() {
+        assert_eq!(
+            quote_ident(DbKind::Mssql, "ma]table").unwrap(),
+            "[ma]]table]"
+        );
+        assert_eq!(
+            mssql::cell(tiberius::ColumnData::I32(Some(42))),
+            Value::from(42)
+        );
+        assert_eq!(
+            mssql::cell(tiberius::ColumnData::String(Some("Zoé".into()))),
+            Value::String("Zoé".into())
+        );
+        assert_eq!(mssql::cell(tiberius::ColumnData::Bit(None)), Value::Null);
+        let (e, _d) = crate::test_engine();
+        let remote = DbConnection {
+            name: "prod".into(),
+            kind: DbKind::Mssql,
+            host: "sql.entreprise.fr".into(),
+            port: 1433,
+            database: "app".into(),
+            user: "u".into(),
+            path: None,
+            read_only: true,
+            environment: String::new(),
+            project: None,
+            windows_auth: false,
+            trust_server_certificate: true,
+        };
+        assert!(
+            matches!(
+                e.save_db_connection(remote, None),
+                Err(DevPilotError::Forbidden(_))
+            ),
+            "pas de contournement TLS à distance"
+        );
+    }
+
+    #[test]
     fn identifiers_are_quoted() {
         assert_eq!(quote_ident(DbKind::Mysql, "a`b").unwrap(), "`a``b`");
         assert_eq!(
@@ -849,6 +1118,8 @@ mod tests {
             read_only: true,
             environment: "local".into(),
             project: None,
+            windows_auth: false,
+            trust_server_certificate: false,
         };
         e.save_db_connection(conn.clone(), None).unwrap();
         assert!(e.db_test("demo").await.unwrap().starts_with('3'));

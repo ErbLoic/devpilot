@@ -2356,10 +2356,13 @@ async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
             path,
             writable,
             password_stdin,
+            windows_auth,
+            trust_cert,
         } => {
             let kind = match kind.as_str() {
                 "mysql" => DbKind::Mysql,
                 "postgres" => DbKind::Postgres,
+                "mssql" => DbKind::Mssql,
                 _ => DbKind::Sqlite,
             };
             let mut c = DbConnection {
@@ -2373,6 +2376,8 @@ async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
                 read_only: true,
                 environment: String::new(),
                 project: None,
+                windows_auth: *windows_auth,
+                trust_server_certificate: *trust_cert,
             };
             // Lecture seule par défaut ; l'écriture sur une base distante exige une confirmation.
             c.read_only = !*writable

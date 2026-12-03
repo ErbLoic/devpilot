@@ -29,6 +29,8 @@ regex.workspace = true
 reqwest.workspace = true
 url.workspace = true
 rusqlite.workspace = true
+tiberius = { version = "0.12", features = ["chrono"] }
+tokio-util.workspace = true
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "mysql", "postgres", "chrono", "json", "uuid", "macros"] }
 
 [dev-dependencies]

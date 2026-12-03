@@ -7,13 +7,13 @@ import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Kind = "mysql" | "postgres" | "sqlite";
-interface Conn { name: string; kind: Kind; host: string; port: number; database: string; user: string; path?: string | null; read_only: boolean; environment: string; project?: string | null }
+type Kind = "mysql" | "postgres" | "sqlite" | "mssql";
+interface Conn { name: string; kind: Kind; host: string; port: number; database: string; user: string; path?: string | null; read_only: boolean; environment: string; project?: string | null; windows_auth?: boolean; trust_server_certificate?: boolean }
 interface ConnRow { connection: Conn; local: boolean }
 interface Result { columns: string[]; rows: unknown[][]; affected?: number | null; truncated: boolean; duration_ms: number }
 interface Suggestion { name: string; kind: Kind; host: string; port: number; container: string }
 
-const DEFAULT_PORT: Record<Kind, number> = { mysql: 3306, postgres: 5432, sqlite: 0 };
+const DEFAULT_PORT: Record<Kind, number> = { mysql: 3306, postgres: 5432, sqlite: 0, mssql: 1433 };
 
 function cellText(v: unknown) {
   if (v === null || v === undefined) return "NULL";
@@ -71,7 +71,7 @@ function ConnectionDialog({ initial, onClose }: { initial: Partial<Conn>; onClos
     <Dialog open onClose={onClose} title="Connexion" footer={<Button onClick={save} disabled={!c.name}><Save /> Enregistrer</Button>}>
       <div className="grid grid-cols-2 gap-3">
         <div><Label>Nom</Label><Input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></div>
-        <div><Label>Type</Label><Select className="w-full" value={c.kind} onChange={(e) => { const k = e.target.value as Kind; setC({ ...c, kind: k, port: DEFAULT_PORT[k] }); }}><option value="mysql">MySQL / MariaDB</option><option value="postgres">PostgreSQL</option><option value="sqlite">SQLite</option></Select></div>
+        <div><Label>Type</Label><Select className="w-full" value={c.kind} onChange={(e) => { const k = e.target.value as Kind; setC({ ...c, kind: k, port: DEFAULT_PORT[k] }); }}><option value="mysql">MySQL / MariaDB</option><option value="postgres">PostgreSQL</option><option value="sqlite">SQLite</option><option value="mssql">SQL Server</option></Select></div>
         {c.kind === "sqlite" ? (
           <div className="col-span-2"><Label>Fichier</Label><Input value={c.path ?? ""} onChange={(e) => setC({ ...c, path: e.target.value })} placeholder="C:\\Dev\\projet\\var\\data.db" /></div>
         ) : (
@@ -80,7 +80,17 @@ function ConnectionDialog({ initial, onClose }: { initial: Partial<Conn>; onClos
             <div><Label>Port</Label><Input type="number" value={c.port} onChange={(e) => setC({ ...c, port: Number(e.target.value) })} /></div>
             <div><Label>Base</Label><Input value={c.database} onChange={(e) => setC({ ...c, database: e.target.value })} /></div>
             <div><Label>Utilisateur</Label><Input value={c.user} onChange={(e) => setC({ ...c, user: e.target.value })} /></div>
+            {c.kind === "mssql" && (
+              <div className="col-span-2 flex flex-wrap gap-4">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={!!c.windows_auth} onChange={(e) => setC({ ...c, windows_auth: e.target.checked })} /> Authentification Windows intégrée</label>
+                <label className={cn("flex items-center gap-2", !local && "opacity-50")} title={local ? undefined : "Interdit pour une base distante"}>
+                  <input type="checkbox" disabled={!local} checked={!!c.trust_server_certificate && local} onChange={(e) => setC({ ...c, trust_server_certificate: e.target.checked })} /> Faire confiance au certificat (local / Docker uniquement)
+                </label>
+              </div>
+            )}
+            {!(c.kind === "mssql" && c.windows_auth) && (
             <div className="col-span-2"><Label hint="Gestionnaire d'identifiants Windows">Mot de passe</Label><Input type="password" autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={initial.name ? "(inchangé si vide)" : ""} /></div>
+            )}
           </>
         )}
         <div><Label>Environnement</Label><Input value={c.environment} onChange={(e) => setC({ ...c, environment: e.target.value })} placeholder="local, docker, recette…" /></div>
