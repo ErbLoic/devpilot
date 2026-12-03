@@ -1154,3 +1154,114 @@ mod tests {
         assert!(dump.exists());
     }
 }
+
+/// Test d'intégration SQL Server réel (ignoré par défaut).
+/// `DEVPILOT_MSSQL_TEST="127.0.0.1:14333:<mot de passe sa>" cargo test -p devpilot-engine mssql_live -- --ignored`
+#[cfg(test)]
+mod mssql_live {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore]
+    async fn mssql_live() {
+        let Ok(spec) = std::env::var("DEVPILOT_MSSQL_TEST") else {
+            return;
+        };
+        let mut it = spec.splitn(3, ':');
+        let (host, port, pw) = (
+            it.next().unwrap().to_string(),
+            it.next().unwrap().parse().unwrap(),
+            it.next().unwrap().to_string(),
+        );
+        let (e, _d) = crate::test_engine();
+        let mut c = DbConnection {
+            name: "live-mssql".into(),
+            kind: DbKind::Mssql,
+            host,
+            port,
+            database: "master".into(),
+            user: "sa".into(),
+            path: None,
+            read_only: false,
+            environment: "docker".into(),
+            project: None,
+            windows_auth: false,
+            trust_server_certificate: true,
+        };
+        e.save_db_connection(c.clone(), Some(&pw)).unwrap();
+        e.db_query(
+            "live-mssql",
+            None,
+            "IF DB_ID('dp_it') IS NULL CREATE DATABASE dp_it",
+            true,
+        )
+        .await
+        .unwrap();
+        let db = Some("dp_it");
+        e.db_query(
+            "live-mssql",
+            db,
+            "IF OBJECT_ID('dbo.t') IS NOT NULL DROP TABLE dbo.t",
+            true,
+        )
+        .await
+        .unwrap();
+        e.db_query(
+            "live-mssql",
+            db,
+            "CREATE TABLE dbo.t (id INT PRIMARY KEY, nom NVARCHAR(20) NULL)",
+            true,
+        )
+        .await
+        .unwrap();
+        e.db_query(
+            "live-mssql",
+            db,
+            "INSERT INTO dbo.t VALUES (1, N'a'), (2, N'b'), (3, NULL)",
+            true,
+        )
+        .await
+        .unwrap();
+
+        assert!(e
+            .db_databases("live-mssql")
+            .await
+            .unwrap()
+            .contains(&"dp_it".to_string()));
+        assert_eq!(e.db_tables("live-mssql", db).await.unwrap(), ["t"]);
+        let cols = e.db_columns("live-mssql", db, "t").await.unwrap();
+        assert_eq!(
+            (
+                cols[0].name.as_str(),
+                cols[0].key.as_str(),
+                cols[1].nullable
+            ),
+            ("id", "PRI", true)
+        );
+        let page = e.db_browse("live-mssql", db, "t", 2, 1).await.unwrap();
+        assert_eq!(page.rows.len(), 2, "pagination OFFSET/FETCH");
+
+        // Lecture seule : écriture refusée, lecture OK (transaction annulée).
+        c.read_only = true;
+        e.save_db_connection(c, None).unwrap();
+        assert!(matches!(
+            e.db_query(
+                "live-mssql",
+                db,
+                "UPDATE dbo.t SET nom = 'x' WHERE id = 1",
+                true
+            )
+            .await,
+            Err(DevPilotError::Forbidden(_))
+        ));
+        let r = e
+            .db_query("live-mssql", db, "SELECT COUNT(*) AS n FROM dbo.t", false)
+            .await
+            .unwrap();
+        assert_eq!(r.rows[0][0], Value::from(3));
+        assert!(matches!(
+            e.db_dump("live-mssql", db, &_d.path().join("x.sql")).await,
+            Err(DevPilotError::Other(_))
+        ));
+    }
+}
