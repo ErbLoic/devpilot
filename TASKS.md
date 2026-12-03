@@ -67,7 +67,8 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 ## Restant
 - ✅ SQL Server (tiberius) : authentification SQL ou Windows intégrée, TLS via le magasin Windows, certificat auto-signé accepté uniquement en local, lecture seule par transaction annulée
 - ⏳ Database : import / restauration de dump, dump SQL Server (BACKUP DATABASE côté serveur)
-- ⏳ Phase 5 : installateur signé, version portable packagée, raccourcis globaux, démarrage automatique, tests E2E, audit d'accessibilité
+- ✅ Phase 5 : installeurs NSIS + MSI et archive portable (`scripts/package.ps1 -Portable`), raccourci global configurable (Ctrl+Alt+D par défaut), démarrage automatique discret, instance unique, tests E2E du binaire CLI, noms accessibles des boutons icône
+- ⏳ Signature de code des installeurs (nécessite un certificat), tests E2E de la GUI (WebDriver)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)
 
