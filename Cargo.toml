@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git", "crates/devpilot-monitor", "crates/devpilot-symfony", "crates/devpilot-workflow", "crates/devpilot-engine", "crates/devpilot-cli"]
+members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git", "crates/devpilot-monitor", "crates/devpilot-symfony", "crates/devpilot-workflow", "crates/devpilot-engine", "crates/devpilot-cli", "apps/desktop/src-tauri"]
+default-members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -31,7 +32,6 @@ clap_complete = "4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 thiserror = "2"
-anyhow = "1"
 rusqlite = { version = "0.32", features = ["bundled", "chrono", "serde_json"] }
 sysinfo = "0.33"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
