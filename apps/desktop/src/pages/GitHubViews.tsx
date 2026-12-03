@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, GitPullRequest, Play, RotateCw, ScrollText, Ticket, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Pre, Select, SkeletonRows, StatusBadge, Textarea } from "@/components/ui";
+import { ReviewDetail } from "@/components/ReviewDetail";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call } from "@/lib/api";
 import { useApp } from "@/lib/store";
@@ -29,6 +30,7 @@ export function GitHubPullRequests() {
   const [scope, setScope] = useState<"review" | "mine" | "assigned" | "all">(activeProject ? "all" : "review");
   const [state, setState] = useState("open");
   const [creating, setCreating] = useState(false);
+  const [detail, setDetail] = useState<number | null>(null);
   const { data, error, isFetching, refetch } = useQuery<PR[]>({
     queryKey: ["gh-prs", scope, state, activeProject],
     queryFn: () => call("github_prs", { slug: scope === "all" ? activeProject : null, scope, state }),
@@ -69,7 +71,7 @@ export function GitHubPullRequests() {
               <tr key={`${p.repository}-${p.number}`}>
                 <td className="mono text-muted-foreground">#{p.number}</td>
                 <td className="max-w-[420px]">
-                  <div className="truncate font-medium">{p.draft && <Badge className="mr-1">Draft</Badge>}{p.title}</div>
+                  <button className="truncate text-left font-medium hover:text-accent disabled:hover:text-foreground" disabled={!activeProject || scope !== "all"} onClick={() => setDetail(p.number)}>{p.draft && <Badge className="mr-1">Draft</Badge>}{p.title}</button>
                   <div className="text-[11px] text-muted-foreground">{p.repository} · {p.user?.login}{p.comments != null ? ` · ${p.comments} commentaire(s)` : ""} {p.labels.map((l) => <Badge key={l.name} className="ml-1">{l.name}</Badge>)}</div>
                 </td>
                 <td className="mono text-[11px]">{p.head && p.base ? `${p.head.ref} → ${p.base.ref}` : ""}</td>
@@ -90,6 +92,7 @@ export function GitHubPullRequests() {
         </table>
       )}
       {creating && activeProject && <CreatePr slug={activeProject} onClose={() => setCreating(false)} />}
+      {detail != null && activeProject && <ReviewDetail forge="github" slug={activeProject} number={detail} onClose={() => { setDetail(null); refetch(); }} />}
     </Card>
   );
 }

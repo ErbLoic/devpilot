@@ -3,6 +3,8 @@ import { ExternalLink, GitBranch, GitMerge, GitPullRequest, Play, RefreshCw, Rot
 import { useState } from "react";
 import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
+import { DiffView as SharedDiff } from "@/components/Diff";
+import { ReviewDetail } from "@/components/ReviewDetail";
 import { GitHubActions, GitHubIssues, GitHubPullRequests } from "./GitHubViews";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
@@ -164,22 +166,12 @@ function Changes({ slug }: { slug: string }) {
         </Card>
       </div>
       <Dialog open={!!diff} onClose={() => setDiff(null)} title={diff?.path ?? ""} wide>
-        <DiffView text={diff?.text ?? ""} />
+        <SharedDiff patch={diff?.text ?? ""} />
       </Dialog>
     </div>
   );
 }
 
-function DiffView({ text }: { text: string }) {
-  if (!text.trim()) return <p className="text-muted-foreground">Aucune différence (fichier non suivi ou binaire).</p>;
-  return (
-    <pre className="max-h-[65vh] overflow-auto rounded-md border bg-background p-2 font-mono text-[12px] leading-5">
-      {text.split("\n").map((l, i) => (
-        <div key={i} className={l.startsWith("+") && !l.startsWith("+++") ? "bg-success/10 text-success" : l.startsWith("-") && !l.startsWith("---") ? "bg-danger/10 text-danger" : l.startsWith("@@") ? "text-accent" : "text-muted-foreground"}>{l || " "}</div>
-      ))}
-    </pre>
-  );
-}
 
 interface MR { iid: number; project_id: number; title: string; state: string; draft: boolean; source_branch: string; target_branch: string; web_url: string; labels: string[]; has_conflicts: boolean; user_notes_count: number; updated_at: string; author?: { username: string }; head_pipeline?: { status: string } }
 
@@ -188,6 +180,7 @@ function MergeRequests() {
   const [scope, setScope] = useState<"mine" | "assigned" | "review" | "all">("review");
   const [state, setState] = useState("opened");
   const [creating, setCreating] = useState(false);
+  const [detail, setDetail] = useState<number | null>(null);
   const { data, error, isFetching, refetch } = useQuery<MR[]>({
     queryKey: ["mrs", scope, state, activeProject],
     queryFn: () => call("gitlab_merge_requests", { slug: scope === "all" ? activeProject : null, scope, state }),
@@ -227,7 +220,7 @@ function MergeRequests() {
               <tr key={`${m.project_id}-${m.iid}`}>
                 <td className="mono text-muted-foreground">!{m.iid}</td>
                 <td className="max-w-[380px]">
-                  <div className="truncate font-medium">{m.draft && <Badge className="mr-1">Draft</Badge>}{m.title}</div>
+                  <button className="truncate text-left font-medium hover:text-accent disabled:hover:text-foreground" disabled={!activeProject || scope !== "all"} onClick={() => setDetail(m.iid)}>{m.draft && <Badge className="mr-1">Draft</Badge>}{m.title}</button>
                   <div className="text-[11px] text-muted-foreground">{m.author?.username} · {m.user_notes_count} commentaire(s) {m.labels.map((l) => <Badge key={l} className="ml-1">{l}</Badge>)}</div>
                 </td>
                 <td className="mono text-[11px]">{m.source_branch} → {m.target_branch}</td>
@@ -249,6 +242,7 @@ function MergeRequests() {
         </table>
       )}
       {creating && activeProject && <CreateMr slug={activeProject} onClose={() => setCreating(false)} />}
+      {detail != null && activeProject && <ReviewDetail forge="gitlab" slug={activeProject} number={detail} onClose={() => { setDetail(null); refetch(); }} />}
     </Card>
   );
 }

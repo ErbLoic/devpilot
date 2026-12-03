@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { Toaster, toast } from "sonner";
@@ -50,6 +50,7 @@ function useThemeSync() {
 function useEngineEvents() {
   const pushEvent = useApp((s) => s.pushEvent);
   const setPage = useApp((s) => s.setPage);
+  const qc = useQueryClient();
   useEffect(() => {
     if (!inTauri) return;
     const un1 = listen<DevEvent>("devpilot://event", (e) => pushEvent(e.payload));
@@ -64,11 +65,16 @@ function useEngineEvents() {
         toast.error(errorMessage(err), { id });
       }
     });
+    const un3 = listen<number>("devpilot://notifications", () => {
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: ["overview"] });
+    });
     return () => {
+      un3.then((f) => f());
       un1.then((f) => f());
       un2.then((f) => f());
     };
-  }, [pushEvent, setPage]);
+  }, [pushEvent, setPage, qc]);
 }
 
 function useShortcuts() {

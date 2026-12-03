@@ -423,6 +423,24 @@ impl GitHub {
         .await
     }
 
+    /// Fichiers modifiés d'une PR (avec le patch unifié de chacun).
+    pub async fn pr_files(&self, repo: &str, number: u64) -> Result<Vec<Value>> {
+        self.get(
+            &format!("/repos/{}/pulls/{number}/files", Self::repo(repo)?),
+            &[("per_page", "100".into())],
+        )
+        .await
+    }
+
+    /// Commentaires de conversation d'une PR ou d'un ticket.
+    pub async fn comments(&self, repo: &str, number: u64) -> Result<Vec<Value>> {
+        self.get(
+            &format!("/repos/{}/issues/{number}/comments", Self::repo(repo)?),
+            &[("per_page", "100".into())],
+        )
+        .await
+    }
+
     pub async fn create_pull_request(
         &self,
         repo: &str,

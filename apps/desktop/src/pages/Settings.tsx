@@ -60,6 +60,7 @@ export function SettingsPage() {
 
         <GitLabAccounts />
         <GitHubAccounts />
+        <ForgeNotifications />
 
         <Card>
           <CardHeader title="IDE détectés" />
@@ -200,6 +201,49 @@ function GitHubAccounts() {
           <div className="flex items-end"><Button loading={busy} disabled={!token.trim()} onClick={add}>Ajouter</Button></div>
         </div>
         <p className="text-[11px] text-muted-foreground">Permissions conseillées (token fine-grained limité à vos dépôts) : Contents (lecture), Pull requests, Issues, Actions (lecture/écriture), Metadata. Le token est stocké dans le Gestionnaire d'identifiants Windows.</p>
+      </div>
+    </Card>
+  );
+}
+
+interface NotifSettings { enabled: boolean; interval_minutes: number; pipeline_failed: boolean; pipeline_succeeded: boolean; review_requested: boolean; assigned_issue: boolean; windows_toasts: boolean }
+
+function ForgeNotifications() {
+  const qc = useQueryClient();
+  const { data } = useQuery<NotifSettings>({ queryKey: ["forge-notif"], queryFn: () => call("forge_notif_settings") });
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const save = async (next: NotifSettings) => {
+    qc.setQueryData(["forge-notif"], next);
+    try { await call("save_forge_notif_settings", { settings: next }); } catch (e) { toast.error(errorMessage(e)); }
+  };
+  const opts: [keyof NotifSettings, string][] = [
+    ["enabled", "Activer la vérification GitHub / GitLab"],
+    ["review_requested", "Revue demandée (PR / MR)"],
+    ["assigned_issue", "Ticket assigné"],
+    ["pipeline_failed", "Pipeline / Actions en échec (branche courante des projets)"],
+    ["pipeline_succeeded", "Pipeline / Actions réussi"],
+    ["windows_toasts", "Notifications Windows"],
+  ];
+  return (
+    <Card>
+      <CardHeader title="Notifications GitHub / GitLab" actions={
+        <Button size="sm" variant="secondary" loading={busy} onClick={async () => {
+          setBusy(true);
+          try { const n = await call<unknown[]>("poll_forges"); toast.success(`${n.length} nouvelle(s) notification(s)`); qc.invalidateQueries({ queryKey: ["notifications"] }); } catch (e) { toast.error(errorMessage(e)); }
+          setBusy(false);
+        }}>Vérifier maintenant</Button>
+      } />
+      <div className="space-y-2 p-4">
+        {opts.map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!!data[k]} disabled={k !== "enabled" && !data.enabled} onChange={(e) => save({ ...data, [k]: e.target.checked })} /> {label}</label>
+        ))}
+        <div className="flex items-center gap-2 pt-1">
+          <span className="text-muted-foreground">Intervalle</span>
+          <Input className="w-20" type="number" min={2} value={data.interval_minutes} onChange={(e) => save({ ...data, interval_minutes: Math.max(2, Number(e.target.value) || 5) })} />
+          <span className="text-muted-foreground">minutes (minimum 2, limites d'API respectées)</span>
+        </div>
+        <p className="text-[11px] text-muted-foreground">Uniquement quand des comptes sont configurés. Chaque événement n'est notifié qu'une fois ; l'historique est dans la cloche de la barre supérieure.</p>
       </div>
     </Card>
   );

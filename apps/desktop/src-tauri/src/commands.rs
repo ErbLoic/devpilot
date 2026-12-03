@@ -720,13 +720,14 @@ async fn gitlab_merge_requests(
 async fn gitlab_mr_detail(s: State<'_, AppState>, slug: String, iid: u64) -> R<Value> {
     let (c, p) = gl_project(eng(&s), &Some(slug)).await?;
     let p = p.unwrap_or_default();
-    let (mr, appr, disc) = tokio::join!(
+    let (mr, appr, disc, diffs) = tokio::join!(
         c.merge_request(&p, iid),
         c.mr_approvals(&p, iid),
-        c.mr_discussions(&p, iid)
+        c.mr_discussions(&p, iid),
+        c.mr_changes(&p, iid)
     );
     Ok(
-        json!({ "mr": mr.map_err(e)?, "approvals": appr.ok(), "discussions": disc.unwrap_or_default() }),
+        json!({ "mr": mr.map_err(e)?, "approvals": appr.ok(), "discussions": disc.unwrap_or_default(), "diffs": diffs.unwrap_or_default() }),
     )
 }
 
@@ -992,6 +993,21 @@ async fn github_pr_action(
 }
 
 #[tauri::command]
+async fn github_pr_detail(s: State<'_, AppState>, slug: String, number: u64) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    let r = r.unwrap_or_default();
+    let (pr, reviews, files, comments) = tokio::join!(
+        c.pull_request(&r, number),
+        c.pr_reviews(&r, number),
+        c.pr_files(&r, number),
+        c.comments(&r, number)
+    );
+    Ok(
+        json!({ "pr": pr.map_err(e)?, "reviews": reviews.unwrap_or_default(), "files": files.unwrap_or_default(), "comments": comments.unwrap_or_default() }),
+    )
+}
+
+#[tauri::command]
 async fn github_create_pr(
     s: State<'_, AppState>,
     slug: String,
@@ -1236,6 +1252,7 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
     tauri::generate_handler![
         cancel_task,
         forge_notif_settings,
+        github_pr_detail,
         save_forge_notif_settings,
         poll_forges,
         project_forge,
