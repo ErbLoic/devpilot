@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git"]
+members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git", "crates/devpilot-monitor"]
 
 [workspace.package]
 version = "0.1.0"

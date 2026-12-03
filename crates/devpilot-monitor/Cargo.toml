@@ -1,0 +1,15 @@
+[package]
+name = "devpilot-monitor"
+description = "Informations système, ports et processus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-executor.workspace = true
+devpilot-security.workspace = true
+sysinfo.workspace = true
+serde.workspace = true
+tokio.workspace = true
