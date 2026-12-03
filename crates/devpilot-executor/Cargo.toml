@@ -1,0 +1,20 @@
+[package]
+name = "devpilot-executor"
+description = "Exécution de commandes et gestion de processus sous Windows et WSL"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+tracing.workspace = true
+which.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
