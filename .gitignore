@@ -1,8 +1,56 @@
+# --- Build ---
 target/
-node_modules/
 dist/
-*.db
-*.db-*
-.env.local
+node_modules/
+apps/desktop/dist/
 apps/desktop/src-tauri/gen/
 apps/desktop/app-icon.png
+*.tsbuildinfo
+.vite/
+coverage/
+# Artefacts temporaires de la CI de release
+unsigned/
+signed/
+
+# --- Secrets : ne jamais versionner ---
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.cer
+*.crt
+*.snk
+*.secret
+*credentials*.json
+# Mode portable : données locales (base, configuration)
+data/
+devpilot.portable
+
+# --- Données locales et journaux ---
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+logs/
+*.dump
+*.sql.gz
+*.bak
+
+# --- Claude Code : réglages personnels (le reste de .claude/ est partageable) ---
+.claude/settings.local.json
+
+# --- IDE / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
