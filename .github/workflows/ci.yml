@@ -1,5 +1,22 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Un nouveau push annule l'exécution précédente de la même branche.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Pas d'infos de débogage en CI : compilation plus rapide, cache plus léger.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -7,6 +24,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: checks }
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
       - run: npm ci
@@ -21,10 +40,12 @@ jobs:
 
   e2e:
     runs-on: windows-latest
-    needs: windows
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+      # Met aussi en cache ~/.cargo/bin : tauri-driver n'est compilé qu'une fois.
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: e2e }
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
       - run: npm ci
@@ -32,7 +53,7 @@ jobs:
       - name: tauri-driver et msedgedriver (version de WebView2)
         shell: pwsh
         run: |
-          cargo install tauri-driver --locked
+          if (-not (Get-Command tauri-driver -ErrorAction SilentlyContinue)) { cargo install tauri-driver --locked }
           # Version de WebView2 réellement installée (machine, sinon utilisateur).
           $key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
           $v = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\SOFTWARE\$key") |
