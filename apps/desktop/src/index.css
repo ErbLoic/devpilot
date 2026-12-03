@@ -1,0 +1,90 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Jetons de couleur (HSL). Thème sombre par défaut, clair disponible. */
+:root {
+  --accent: 239 84% 67%;
+  --accent-foreground: 0 0% 100%;
+  --success: 142 64% 45%;
+  --warning: 38 92% 55%;
+  --danger: 0 72% 58%;
+}
+
+.dark {
+  --background: 240 6% 7%;
+  --sidebar: 240 6% 9%;
+  --card: 240 5% 10%;
+  --muted: 240 4% 15%;
+  --muted-foreground: 240 5% 62%;
+  --foreground: 240 5% 92%;
+  --border: 240 4% 17%;
+  --input: 240 4% 19%;
+  color-scheme: dark;
+}
+
+.light {
+  --background: 0 0% 99%;
+  --sidebar: 240 5% 96.5%;
+  --card: 0 0% 100%;
+  --muted: 240 5% 94%;
+  --muted-foreground: 240 4% 42%;
+  --foreground: 240 6% 10%;
+  --border: 240 6% 89%;
+  --input: 240 6% 86%;
+  color-scheme: light;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-[13px] antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: hsl(var(--accent) / 0.35);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted));
+    border-radius: 8px;
+    border: 2px solid hsl(var(--background));
+  }
+  :focus-visible {
+    outline: 2px solid hsl(var(--accent));
+    outline-offset: 1px;
+  }
+  code,
+  pre,
+  .mono {
+    @apply font-mono text-[12px];
+  }
+}
+
+@layer components {
+  .skeleton {
+    @apply animate-pulse rounded-md bg-muted;
+  }
+  .table-base {
+    @apply w-full text-left;
+  }
+  .table-base th {
+    @apply sticky top-0 z-10 bg-card px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground;
+  }
+  .table-base td {
+    @apply border-t px-3 py-1.5 align-middle;
+  }
+  .table-base tr:hover td {
+    @apply bg-muted/40;
+  }
+}
