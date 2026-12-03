@@ -340,7 +340,7 @@ function PipelineDetail({ slug, id, pipeline }: { slug: string; id: number; pipe
           <>
             <Button size="sm" variant="secondary" onClick={() => ci("retry_pipeline", id)}><RotateCw /> Relancer</Button>
             <Button size="sm" variant="secondary" onClick={() => ci("cancel_pipeline", id)}><XCircle /> Annuler</Button>
-            {pipeline && <Button size="icon" variant="ghost" onClick={() => runAction(() => call("open_url", { url: pipeline.web_url }))}><ExternalLink /></Button>}
+            {pipeline && <Button size="icon" variant="ghost" title="Ouvrir dans le navigateur" onClick={() => runAction(() => call("open_url", { url: pipeline.web_url }))}><ExternalLink /></Button>}
           </>
         }
       />
@@ -414,7 +414,7 @@ function Issues() {
                 <td className="text-[11px] text-muted-foreground">{relativeTime(i.updated_at)}</td>
                 <td className="whitespace-nowrap text-right">
                   {i.state === "opened" && <Button size="sm" variant="secondary" onClick={() => setStart(i)}>Commencer</Button>}
-                  <Button size="icon" variant="ghost" onClick={() => runAction(() => call("open_url", { url: i.web_url }))}><ExternalLink /></Button>
+                  <Button size="icon" variant="ghost" title="Ouvrir dans le navigateur" onClick={() => runAction(() => call("open_url", { url: i.web_url }))}><ExternalLink /></Button>
                 </td>
               </tr>
             ))}

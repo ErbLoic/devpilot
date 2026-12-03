@@ -170,7 +170,7 @@ function HashTool() {
   return (
     <div className="space-y-3">
       <Textarea rows={5} value={t} onChange={(e) => setT(e.target.value)} placeholder="Texte à hacher" />
-      <table className="table-base"><tbody>{res.map(([a, h]) => <tr key={a}><td className="w-24 font-medium">{a}</td><td className="mono break-all">{h}</td><td><Button size="icon" variant="ghost" onClick={() => copy(h)}><Copy /></Button></td></tr>)}</tbody></table>
+      <table className="table-base"><tbody>{res.map(([a, h]) => <tr key={a}><td className="w-24 font-medium">{a}</td><td className="mono break-all">{h}</td><td><Button size="icon" variant="ghost" title="Copier" onClick={() => copy(h)}><Copy /></Button></td></tr>)}</tbody></table>
       <p className="text-[11px] text-muted-foreground">MD5 n'est pas proposé (algorithme cassé, non fourni par WebCrypto).</p>
     </div>
   );
@@ -220,7 +220,7 @@ function TimestampTool() {
     <div className="space-y-3">
       <div className="flex gap-2"><Input value={v} onChange={(e) => setV(e.target.value)} placeholder="1700000000, 1700000000000 ou 2026-12-03T10:00:00Z" /><Button variant="secondary" onClick={() => setV(String(Math.floor(Date.now() / 1000)))}>Maintenant</Button></div>
       {typeof r === "string" ? <Output error={r} /> : (
-        <table className="table-base"><tbody>{Object.entries({ "Unix (s)": r.unix, "Unix (ms)": r.ms, ISO: r.iso, Local: r.local }).map(([k, x]) => <tr key={k}><td className="w-28 font-medium">{k}</td><td className="mono">{x}</td><td><Button size="icon" variant="ghost" onClick={() => copy(String(x))}><Copy /></Button></td></tr>)}</tbody></table>
+        <table className="table-base"><tbody>{Object.entries({ "Unix (s)": r.unix, "Unix (ms)": r.ms, ISO: r.iso, Local: r.local }).map(([k, x]) => <tr key={k}><td className="w-28 font-medium">{k}</td><td className="mono">{x}</td><td><Button size="icon" variant="ghost" title="Copier" onClick={() => copy(String(x))}><Copy /></Button></td></tr>)}</tbody></table>
       )}
     </div>
   );
@@ -249,7 +249,7 @@ function ColorTool() {
     <div className="space-y-3">
       <div className="flex items-center gap-2"><input type="color" value={typeof r === "string" ? "#000000" : dt.rgbToHex(...r.rgb)} onChange={(e) => setHex(e.target.value)} className="h-9 w-12 rounded border bg-transparent" /><Input className="mono w-40" value={hex} onChange={(e) => setHex(e.target.value)} /></div>
       {typeof r === "string" ? <Output error={r} /> : (
-        <table className="table-base"><tbody>{[["HEX", dt.rgbToHex(...r.rgb)], ["RGB", `rgb(${r.rgb.join(", ")})`], ["HSL", `hsl(${r.hsl[0]}, ${r.hsl[1]}%, ${r.hsl[2]}%)`]].map(([k, x]) => <tr key={k}><td className="w-16 font-medium">{k}</td><td className="mono">{x}</td><td><Button size="icon" variant="ghost" onClick={() => copy(x!)}><Copy /></Button></td></tr>)}</tbody></table>
+        <table className="table-base"><tbody>{[["HEX", dt.rgbToHex(...r.rgb)], ["RGB", `rgb(${r.rgb.join(", ")})`], ["HSL", `hsl(${r.hsl[0]}, ${r.hsl[1]}%, ${r.hsl[2]}%)`]].map(([k, x]) => <tr key={k}><td className="w-16 font-medium">{k}</td><td className="mono">{x}</td><td><Button size="icon" variant="ghost" title="Copier" onClick={() => copy(x!)}><Copy /></Button></td></tr>)}</tbody></table>
       )}
     </div>
   );

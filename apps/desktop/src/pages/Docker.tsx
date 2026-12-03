@@ -232,7 +232,7 @@ function Networks() {
               <td className="mono text-muted-foreground">{n.id}</td>
               <td className="text-right">
                 {!["bridge", "host", "none"].includes(n.name) && (
-                  <Button size="icon" variant="ghost" onClick={() => runAction((y) => call("docker_remove", { kind: "network", id: n.name, confirmed: y, typedName: null }), { success: "Réseau supprimé" }).then(() => refetch())}>
+                  <Button size="icon" variant="ghost" title="Supprimer le réseau" onClick={() => runAction((y) => call("docker_remove", { kind: "network", id: n.name, confirmed: y, typedName: null }), { success: "Réseau supprimé" }).then(() => refetch())}>
                     <Trash2 />
                   </Button>
                 )}

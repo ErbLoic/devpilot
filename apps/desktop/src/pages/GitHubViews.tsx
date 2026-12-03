@@ -185,7 +185,7 @@ function RunDetail({ slug, id, run }: { slug: string; id: number; run?: Run }) {
             <Button size="sm" variant="secondary" onClick={() => act("rerun_failed")}><RotateCw /> Relancer les échecs</Button>
             <Button size="sm" variant="secondary" onClick={() => act("rerun")}><Play /> Tout relancer</Button>
             <Button size="sm" variant="secondary" onClick={() => act("cancel")}><XCircle /> Annuler</Button>
-            {run && <Button size="icon" variant="ghost" onClick={() => runAction(() => call("open_url", { url: run.run.html_url }))}><ExternalLink /></Button>}
+            {run && <Button size="icon" variant="ghost" title="Ouvrir dans le navigateur" onClick={() => runAction(() => call("open_url", { url: run.run.html_url }))}><ExternalLink /></Button>}
           </>
         }
       />
@@ -265,7 +265,7 @@ export function GitHubIssues() {
                 <td className="text-[11px] text-muted-foreground">{relativeTime(issue.updated_at)}</td>
                 <td className="whitespace-nowrap text-right">
                   {issue.state === "open" && activeProject && !mine && <Button size="sm" variant="secondary" onClick={() => setStart({ issue, repository })}>Commencer</Button>}
-                  <Button size="icon" variant="ghost" onClick={() => runAction(() => call("open_url", { url: issue.html_url }))}><ExternalLink /></Button>
+                  <Button size="icon" variant="ghost" title="Ouvrir dans le navigateur" onClick={() => runAction(() => call("open_url", { url: issue.html_url }))}><ExternalLink /></Button>
                 </td>
               </tr>
             ))}

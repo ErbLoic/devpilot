@@ -26,7 +26,15 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, loading, children, disabled, ...props }, ref) => (
-  <button ref={ref} className={cn(buttonVariants({ variant, size }), className)} disabled={disabled || loading} {...props}>
+  <button
+    ref={ref}
+    className={cn(buttonVariants({ variant, size }), className)}
+    disabled={disabled || loading}
+    aria-busy={loading || undefined}
+    // Bouton icône : le titre (infobulle) sert aussi de nom accessible.
+    aria-label={props["aria-label"] ?? (size === "icon" && typeof props.title === "string" ? props.title : undefined)}
+    {...props}
+  >
     {loading && <Loader2 className="animate-spin" />}
     {children}
   </button>
