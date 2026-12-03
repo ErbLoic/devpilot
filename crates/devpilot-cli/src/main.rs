@@ -774,8 +774,11 @@ pub enum DbCmd {
     /// Dumps disponibles dans le dossier de sauvegardes.
     Backups {
         name: String,
+        /// SQL Server : base dont lister les sauvegardes (msdb).
+        #[arg(long)]
+        database: Option<String>,
     },
-    /// Restaurer un dump (.sql ou copie SQLite) — action destructive.
+    /// Restaurer un dump (.sql, copie SQLite, ou .bak côté serveur SQL Server) — action destructive.
     Restore {
         name: String,
         file: std::path::PathBuf,

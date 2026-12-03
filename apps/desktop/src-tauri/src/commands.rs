@@ -1020,12 +1020,13 @@ async fn db_action(
             ));
             j(en.db_dump(&name, d, &dest).await.map_err(e)?)
         }
-        "backups" => j(en.db_backups(&name).map_err(e)?),
+        "backups" => j(en.db_backups(&name, d).await.map_err(e)?),
         "restore" => {
             // Uniquement un fichier listé du dossier de sauvegardes (pas de chemin arbitraire).
             let file = sql.unwrap_or_default();
             if !en
-                .db_backups(&name)
+                .db_backups(&name, d)
+                .await
                 .map_err(e)?
                 .iter()
                 .any(|b| b.file == file)
@@ -1034,7 +1035,13 @@ async fn db_action(
                     "sauvegarde inconnue : {file}"
                 ))));
             }
-            let src = en.paths().backups_dir().join(&file);
+            let local = en.paths().backups_dir().join(&file);
+            // SQL Server : chemin côté serveur, issu de l'historique msdb.
+            let src = if local.is_file() {
+                local
+            } else {
+                std::path::PathBuf::from(&file)
+            };
             j(en.db_restore(&name, d, &src, confirmed).await.map_err(e)?)
         }
         _ => Err(e(DevPilotError::Forbidden(action))),

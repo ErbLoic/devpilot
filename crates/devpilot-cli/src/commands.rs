@@ -2445,8 +2445,8 @@ async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
                 }
             });
         }
-        DbCmd::Backups { name } => {
-            let l = ctx.e.db_backups(name)?;
+        DbCmd::Backups { name, database } => {
+            let l = ctx.e.db_backups(name, database.as_deref()).await?;
             out.result(&l, || {
                 table(
                     &["fichier", "taille", "modifié"],
@@ -2461,10 +2461,12 @@ async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
             file,
             database,
         } => {
-            let src = if file.is_file() {
+            let in_backups = ctx.e.paths().backups_dir().join(file);
+            // Sinon : chemin côté serveur (SQL Server).
+            let src = if file.is_file() || !in_backups.is_file() {
                 file.clone()
             } else {
-                ctx.e.paths().backups_dir().join(file)
+                in_backups
             };
             let m = ctx
                 .confirmed(|y| ctx.e.db_restore(name, database.as_deref(), &src, y))

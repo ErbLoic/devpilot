@@ -264,7 +264,7 @@ function RestoreDialog({ name, onPick, onClose }: { name: string; onPick: (file:
   const { data, isLoading, error } = useQuery({ queryKey: ["db-backups", name], queryFn: () => call<Backup[]>("db_action", { name, action: "backups", database: null, table: null, sql: null, limit: null, offset: null, confirmed: false }) });
   return (
     <Dialog open onClose={onClose} title={`Restaurer un dump · ${name}`}>
-      <p className="mb-2 text-[12px] text-muted-foreground">Dumps créés par DevPilot (dossier de sauvegardes). La restauration peut écraser les données existantes.</p>
+      <p className="mb-2 text-[12px] text-muted-foreground">Dumps créés par DevPilot (SQL Server : sauvegardes connues du serveur, chemins côté serveur). La restauration peut écraser les données existantes.</p>
       {isLoading ? <SkeletonRows /> : error ? <ErrorBox error={error} /> : !data?.length ? <Empty title="Aucun dump" description="Créez d'abord un dump avec le bouton Dump." /> : (
         <ul className="divide-y rounded border">
           {data.map((b) => (

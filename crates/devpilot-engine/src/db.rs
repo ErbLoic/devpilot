@@ -716,9 +716,17 @@ impl Engine {
         let pw = SecretStore::get(&c.secret_key())?.unwrap_or_default();
         let out = match c.kind {
             DbKind::Mssql => {
-                return Err(DevPilotError::Other(
-                    "dump SQL Server non pris en charge par DevPilot : utilisez BACKUP DATABASE côté serveur ou SSMS (export de script)".into(),
-                ))
+                // Sauvegarde écrite par le serveur, dans son dossier de sauvegarde
+                // par défaut (nom relatif). COPY_ONLY : ne perturbe pas la chaîne
+                // de sauvegardes existante.
+                let file = format!(
+                    "{}.bak",
+                    dest.file_stem().unwrap_or_default().to_string_lossy()
+                );
+                mssql::batch(&c, Some("master"), &mssql_backup_sql(&db, &file)?).await?;
+                return Ok(format!(
+                    "sauvegarde {file} écrite par le serveur SQL Server dans son dossier de sauvegarde par défaut"
+                ));
             }
             DbKind::Sqlite => {
                 let path = c.path.clone().unwrap_or_default();
@@ -790,7 +798,29 @@ impl Engine {
 
     /// Dumps disponibles pour une connexion dans le dossier de sauvegardes
     /// (les plus récents d'abord).
-    pub fn db_backups(&self, name: &str) -> Result<Vec<DbBackup>> {
+    /// SQL Server : sauvegardes complètes connues de msdb (chemins côté serveur).
+    pub async fn db_backups(&self, name: &str, database: Option<&str>) -> Result<Vec<DbBackup>> {
+        let c = self.db_connection(name)?;
+        if c.kind == DbKind::Mssql {
+            let db = database.unwrap_or(&c.database);
+            let r = mssql::read(&c, Some("msdb"), &mssql_backups_sql(db)).await?;
+            return Ok(r
+                .rows
+                .into_iter()
+                .map(|row| DbBackup {
+                    file: row.first().map(s).unwrap_or_default(),
+                    size: row
+                        .get(1)
+                        .and_then(|v| s(v).parse::<f64>().ok())
+                        .unwrap_or(0.0) as u64,
+                    modified: row.get(2).map(s).unwrap_or_default(),
+                })
+                .collect());
+        }
+        self.local_backups(name)
+    }
+
+    fn local_backups(&self, name: &str) -> Result<Vec<DbBackup>> {
         let prefix = format!("{}-", devpilot_core::slugify(name));
         let dir = self.paths().backups_dir();
         let mut out = Vec::new();
@@ -839,7 +869,7 @@ impl Engine {
                 c.name
             )));
         }
-        if !src.is_file() {
+        if c.kind != DbKind::Mssql && !src.is_file() {
             return Err(DevPilotError::InvalidConfig(format!(
                 "{} introuvable",
                 src.display()
@@ -868,9 +898,10 @@ impl Engine {
         let pw = SecretStore::get(&c.secret_key())?.unwrap_or_default();
         let out = match c.kind {
             DbKind::Mssql => {
-                return Err(DevPilotError::Other(
-                    "restauration SQL Server non prise en charge : utilisez RESTORE DATABASE côté serveur ou SSMS".into(),
-                ))
+                // Chemin côté serveur, choisi dans l'historique msdb.
+                let file = src.to_string_lossy().to_string();
+                mssql::batch(&c, Some("master"), &mssql_restore_sql(&db, &file)?).await?;
+                return Ok(format!("sauvegarde {file} restaurée dans « {db} »"));
             }
             DbKind::Sqlite => {
                 let path = c.path.clone().unwrap_or_default();
@@ -950,6 +981,44 @@ pub struct DbBackup {
     pub file: String,
     pub size: u64,
     pub modified: String,
+}
+
+fn mssql_str(v: &str) -> Result<String> {
+    if v.is_empty() || v.chars().any(|c| c.is_control()) {
+        return Err(DevPilotError::InvalidConfig(format!(
+            "valeur invalide : {v}"
+        )));
+    }
+    Ok(format!("N'{}'", v.replace('\'', "''")))
+}
+
+fn mssql_backup_sql(db: &str, file: &str) -> Result<String> {
+    Ok(format!(
+        "BACKUP DATABASE {} TO DISK = {} WITH COPY_ONLY, INIT, CHECKSUM",
+        quote_ident(DbKind::Mssql, db)?,
+        mssql_str(file)?
+    ))
+}
+
+/// Base passée en utilisateur unique le temps de la restauration
+/// (connexions actives annulées), puis remise en multi-utilisateur.
+fn mssql_restore_sql(db: &str, file: &str) -> Result<String> {
+    let d = quote_ident(DbKind::Mssql, db)?;
+    let f = mssql_str(file)?;
+    Ok(format!(
+        "IF DB_ID({n}) IS NOT NULL ALTER DATABASE {d} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+         BEGIN TRY RESTORE DATABASE {d} FROM DISK = {f} WITH REPLACE, CHECKSUM; END TRY
+         BEGIN CATCH IF DB_ID({n}) IS NOT NULL ALTER DATABASE {d} SET MULTI_USER; THROW; END CATCH;
+         ALTER DATABASE {d} SET MULTI_USER;",
+        n = mssql_str(db)?
+    ))
+}
+
+fn mssql_backups_sql(db: &str) -> String {
+    format!(
+        "SELECT TOP 50 m.physical_device_name, CAST(b.backup_size AS float), CONVERT(nvarchar(33), b.backup_finish_date, 126)          FROM dbo.backupset b JOIN dbo.backupmediafamily m ON m.media_set_id = b.media_set_id          WHERE b.database_name = N'{}' AND b.type = 'D' AND m.device_type IN (2, 102) ORDER BY b.backup_finish_date DESC",
+        db.replace('\'', "''")
+    )
 }
 
 fn is_sqlite_file(p: &std::path::Path) -> bool {
@@ -1040,6 +1109,34 @@ mod mssql {
         sql: &str,
         read: bool,
     ) -> Result<QueryResult> {
+        let mut client = connect(c, database).await?;
+        run_on(&mut client, c, sql, read).await
+    }
+
+    /// Exécute un lot T-SQL sans paramètres (BACKUP / RESTORE / ALTER DATABASE).
+    pub(super) async fn batch(c: &DbConnection, database: Option<&str>, sql: &str) -> Result<()> {
+        let mut client = connect(c, database).await?;
+        client
+            .simple_query(sql)
+            .await
+            .map_err(db_err)?
+            .into_results()
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// Lecture sans transaction (requêtes de métadonnées sur msdb).
+    pub(super) async fn read(
+        c: &DbConnection,
+        database: Option<&str>,
+        sql: &str,
+    ) -> Result<QueryResult> {
+        let mut client = connect(c, database).await?;
+        collect(&mut client, sql).await
+    }
+
+    async fn connect(c: &DbConnection, database: Option<&str>) -> Result<Conn> {
         let mut cfg = Config::new();
         cfg.host(&c.host);
         cfg.port(if c.port == 0 { 1433 } else { c.port });
@@ -1068,14 +1165,22 @@ mod mssql {
             .map_err(|_| db_err("délai de connexion dépassé"))?
             .map_err(db_err)?;
         tcp.set_nodelay(true).ok();
-        let mut client = Client::connect(cfg, tcp.compat_write()).await.map_err(|e| {
+        Client::connect(cfg, tcp.compat_write()).await.map_err(|e| {
             let m = e.to_string();
             if m.to_lowercase().contains("certificat") || m.to_lowercase().contains("certificate") {
                 db_err(format!("{m} — certificat non reconnu ; pour une instance locale (Docker), cochez « faire confiance au certificat »"))
             } else {
                 db_err(m)
             }
-        })?;
+        })
+    }
+
+    async fn run_on(
+        client: &mut Conn,
+        c: &DbConnection,
+        sql: &str,
+        read: bool,
+    ) -> Result<QueryResult> {
         if read && c.read_only {
             // Pas de session en lecture seule sous SQL Server : la lecture
             // s'exécute dans une transaction systématiquement annulée.
@@ -1086,7 +1191,7 @@ mod mssql {
                 .into_results()
                 .await
                 .map_err(db_err)?;
-            let r = collect(&mut client, sql).await;
+            let r = collect(client, sql).await;
             if let Ok(st) = client
                 .simple_query("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
                 .await
@@ -1105,7 +1210,7 @@ mod mssql {
                 duration_ms: 0,
             });
         }
-        collect(&mut client, sql).await
+        collect(client, sql).await
     }
 
     async fn collect(client: &mut Conn, sql: &str) -> Result<QueryResult> {
@@ -1346,9 +1451,27 @@ mod tests {
         std::fs::create_dir_all(&bdir).unwrap();
         std::fs::copy(&dump, bdir.join("demo-20260101-000000.db")).unwrap();
         std::fs::write(bdir.join("autre-20260101-000000.sql"), "").unwrap();
-        let b = e.db_backups("demo").unwrap();
+        let b = e.db_backups("demo", None).await.unwrap();
         assert_eq!(b.len(), 1);
         assert_eq!(b[0].file, "demo-20260101-000000.db");
+    }
+
+    #[test]
+    fn mssql_backup_statements() {
+        let b = mssql_backup_sql("app]x", "app-1.bak").unwrap();
+        assert_eq!(
+            b,
+            "BACKUP DATABASE [app]]x] TO DISK = N'app-1.bak' WITH COPY_ONLY, INIT, CHECKSUM"
+        );
+        let r = mssql_restore_sql("app", r"C:\b\l'a.bak").unwrap();
+        assert!(r.contains(r"RESTORE DATABASE [app] FROM DISK = N'C:\b\l''a.bak' WITH REPLACE"));
+        assert!(r.contains("SET SINGLE_USER") && r.ends_with("SET MULTI_USER;"));
+        assert!(mssql_backup_sql(
+            "app", "a
+b"
+        )
+        .is_err());
+        assert!(mssql_backups_sql("o'k").contains("N'o''k'"));
     }
 
     #[tokio::test]
@@ -1469,7 +1592,7 @@ mod mssql_live {
 
         // Lecture seule : écriture refusée, lecture OK (transaction annulée).
         c.read_only = true;
-        e.save_db_connection(c, None).unwrap();
+        e.save_db_connection(c.clone(), None).unwrap();
         assert!(matches!(
             e.db_query(
                 "live-mssql",
@@ -1485,9 +1608,29 @@ mod mssql_live {
             .await
             .unwrap();
         assert_eq!(r.rows[0][0], Value::from(3));
+        // Sauvegarde côté serveur puis restauration (connexion réinscriptible).
+        c.read_only = false;
+        e.save_db_connection(c, None).unwrap();
+        e.db_dump("live-mssql", db, &_d.path().join("dp_it-live.bak"))
+            .await
+            .unwrap();
+        let b = e.db_backups("live-mssql", db).await.unwrap();
+        assert!(b[0].file.ends_with("dp_it-live.bak"), "{b:?}");
+        e.db_query("live-mssql", db, "DELETE FROM dbo.t WHERE id > 0", true)
+            .await
+            .unwrap();
         assert!(matches!(
-            e.db_dump("live-mssql", db, &_d.path().join("x.sql")).await,
-            Err(DevPilotError::Other(_))
+            e.db_restore("live-mssql", db, std::path::Path::new(&b[0].file), false)
+                .await,
+            Err(DevPilotError::ConfirmationRequired(_))
         ));
+        e.db_restore("live-mssql", db, std::path::Path::new(&b[0].file), true)
+            .await
+            .unwrap();
+        let r = e
+            .db_query("live-mssql", db, "SELECT COUNT(*) AS n FROM dbo.t", false)
+            .await
+            .unwrap();
+        assert_eq!(r.rows[0][0], Value::from(3));
     }
 }
