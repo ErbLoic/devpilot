@@ -98,11 +98,35 @@ before(async () => {
   const args = process.env.MSEDGEDRIVER ? ["--native-driver", process.env.MSEDGEDRIVER] : [];
   driver = spawn("tauri-driver", ["--port", String(PORT), ...args], { env, stdio: ["ignore", "inherit", "inherit"] });
   await waitFor(() => fetch(`${BASE}/status`).then((r) => r.ok), "démarrage de tauri-driver");
-  const created = await wd("POST", "/session", {
-    capabilities: { alwaysMatch: { "tauri:options": { application: EXE } } },
-  });
-  session = created.sessionId;
+  try {
+    const created = await wd("POST", "/session", {
+      capabilities: { alwaysMatch: { "tauri:options": { application: EXE } } },
+    });
+    session = created.sessionId;
+  } catch (e) {
+    // msedgedriver masque la sortie de l'application : on la relance seule
+    // quelques secondes pour savoir si elle plante au démarrage.
+    throw new Error(`${e.message}\n--- diagnostic du lancement direct ---\n${await probeApp(env)}`);
+  }
 });
+
+/** Lance l'application seule ~10 s : code de sortie et stderr si elle s'arrête. */
+function probeApp(env) {
+  return new Promise((done) => {
+    const p = spawn(EXE, [], { env: { ...env, RUST_BACKTRACE: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (out += d));
+    const t = setTimeout(() => {
+      p.kill();
+      done(`l'application tourne toujours après 10 s (pas de plantage au démarrage) — piste probable : version de msedgedriver ≠ WebView2.\n${out.slice(-4000)}`);
+    }, 10000);
+    p.on("exit", (code) => {
+      clearTimeout(t);
+      done(`l'application s'est arrêtée (code ${code}) :\n${out.slice(-4000)}`);
+    });
+  });
+}
 
 after(async () => {
   if (session) await wd("DELETE", s("")).catch(() => {});
