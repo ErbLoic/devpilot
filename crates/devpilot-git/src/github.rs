@@ -263,6 +263,9 @@ impl GitHub {
             StatusCode::FORBIDDEN if remaining.as_deref() == Some("0") => {
                 "limite de requêtes atteinte, réessayez plus tard".into()
             }
+            StatusCode::FORBIDDEN if detail.contains("personal access token") => format!(
+                "le token n'a pas accès en écriture à cette ressource (403) : vérifiez que le dépôt est sélectionné dans le token et que la permission correspondante (Issues, Pull requests, Actions) est en « Read and write » — {detail}"
+            ),
             StatusCode::FORBIDDEN => format!("permission refusée (403) : {detail}"),
             StatusCode::NOT_FOUND => {
                 format!("ressource introuvable ou non accessible (404) : {path}")
