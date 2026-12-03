@@ -17,7 +17,19 @@ Copy-Item target\release\DevPilot.exe $out -Force
 Copy-Item target\release\devpilot-cli.exe $out -Force
 # Raccourci `devpilot` sans conflit avec DevPilot.exe (Windows ignore la casse).
 Set-Content -Encoding ascii "$out\bin\devpilot.cmd" "@`"%~dp0..\devpilot-cli.exe`" %*"
-if ($Portable) { New-Item -ItemType File -Force "$out\devpilot.portable" | Out-Null }
+if ($Portable) {
+    # Version portable : marqueur + archive zip autonome (données dans .\data).
+    $p = Join-Path $out "DevPilot-portable"
+    Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force $p, "$pin" | Out-Null
+    Copy-Item "$out\DevPilot.exe", "$out\devpilot-cli.exe" $p
+    Copy-Item "$outin\devpilot.cmd" "$pin"
+    New-Item -ItemType File -Force "$p\devpilot.portable" | Out-Null
+    $ver = (Get-Content apps\desktop\src-tauri	auri.conf.json -Raw | ConvertFrom-Json).version
+    $zip = Join-Path $out "DevPilot-$ver-portable-x64.zip"
+    Compress-Archive -Path "$p\*" -DestinationPath $zip -Force
+    Write-Host "Archive portable : $zip"
+}
 Copy-Item target\release\bundle\nsis\*.exe $out -ErrorAction SilentlyContinue
 Copy-Item target\release\bundle\msi\*.msi $out -ErrorAction SilentlyContinue
 Pop-Location
