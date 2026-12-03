@@ -1,0 +1,15 @@
+[package]
+name = "devpilot-symfony"
+description = "Symfony, Composer, PHP et gestionnaires front-end"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-executor.workspace = true
+devpilot-docker.workspace = true
+devpilot-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true

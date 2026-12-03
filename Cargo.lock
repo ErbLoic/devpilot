@@ -297,6 +297,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "devpilot-symfony"
+version = "0.1.0"
+dependencies = [
+ "devpilot-core",
+ "devpilot-docker",
+ "devpilot-executor",
+ "devpilot-security",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "directories"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
