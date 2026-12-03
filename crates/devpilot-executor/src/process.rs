@@ -263,13 +263,22 @@ mod tests {
             .start(&WindowsExecutor::default(), &spec, "test", Some("demo"))
             .unwrap();
         assert_eq!(info.state, ProcessState::Running);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-        assert!(pm
-            .get(&info.id)
-            .unwrap()
-            .logs(10)
-            .iter()
-            .any(|l| l.contains("pret")));
+        // Attente active : le démarrage à froid de PowerShell peut dépasser
+        // plusieurs secondes sur un runner CI.
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let seen = loop {
+            let ok = pm
+                .get(&info.id)
+                .unwrap()
+                .logs(10)
+                .iter()
+                .any(|l| l.contains("pret"));
+            if ok || std::time::Instant::now() > deadline {
+                break ok;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert!(seen, "sortie « pret » non reçue en 20 s");
         let stopped = pm.stop_project("demo", Duration::from_secs(2)).await;
         assert_eq!(stopped.len(), 1);
         assert_ne!(pm.list()[0].state, ProcessState::Running);
