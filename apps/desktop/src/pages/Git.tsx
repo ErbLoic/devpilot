@@ -6,6 +6,7 @@ import { useProjects } from "@/components/Topbar";
 import { DiffView as SharedDiff } from "@/components/Diff";
 import { ReviewDetail } from "@/components/ReviewDetail";
 import { CiView, RegistryView } from "./CiViews";
+import { GitGraph } from "./GitGraph";
 import { Kanban } from "./Kanban";
 import { GitHubActions, GitHubIssues, GitHubPullRequests } from "./GitHubViews";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
@@ -17,7 +18,7 @@ import { relativeTime } from "@/lib/utils";
 
 const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*[A-Za-z]", "g");
 
-type Tab = "repos" | "changes" | "mrs" | "pipelines" | "issues" | "ci" | "registry" | "kanban";
+type Tab = "repos" | "graph" | "changes" | "mrs" | "pipelines" | "issues" | "ci" | "registry" | "kanban";
 
 export function GitPage() {
   const [tab, setTab] = useState<Tab>("repos");
@@ -44,6 +45,7 @@ export function GitPage() {
         onChange={setTab}
         tabs={[
           { id: "repos", label: "Tous les dépôts" },
+          { id: "graph", label: "Graphe" },
           { id: "changes", label: "Projet actif" },
           { id: "mrs", label: github ? "Pull Requests" : "Merge Requests" },
           { id: "pipelines", label: github ? "Actions" : "Pipelines" },
@@ -55,6 +57,7 @@ export function GitPage() {
       />
       <div className="p-6">
         {tab === "repos" && <Repos />}
+        {tab === "graph" && (activeProject ? <GitGraph key={activeProject} slug={activeProject} /> : <NoProject />)}
         {tab === "changes" && (activeProject ? <Changes slug={activeProject} /> : <NoProject />)}
         {tab === "mrs" && (!connected ? <NoForge name={name} /> : github ? <GitHubPullRequests /> : <MergeRequests />)}
         {tab === "pipelines" && (!connected ? <NoForge name={name} /> : !activeProject ? <NoProject /> : github ? <GitHubActions slug={activeProject} /> : <Pipelines slug={activeProject} />)}

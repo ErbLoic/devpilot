@@ -45,6 +45,75 @@ pub struct CommitInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphRef {
+    pub name: String,
+    /// `head`, `local`, `remote` ou `tag`.
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphCommit {
+    pub hash: String,
+    pub parents: Vec<String>,
+    pub refs: Vec<GraphRef>,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+}
+
+/// Analyse la sortie de `git log --format=%H␟%P␟%D␟%an␟%aI␟%s`.
+/// `remotes` : noms des remotes (`origin`…) pour distinguer branches locales et distantes.
+pub fn parse_graph(text: &str, remotes: &[String]) -> Vec<GraphCommit> {
+    text.lines()
+        .filter_map(|l| {
+            let p: Vec<&str> = l.splitn(6, SEP).collect();
+            if p.len() < 6 {
+                return None;
+            }
+            let mut refs = Vec::new();
+            for r in p[2].split(", ").map(str::trim).filter(|r| !r.is_empty()) {
+                if let Some(b) = r.strip_prefix("HEAD -> ") {
+                    refs.push(GraphRef {
+                        name: b.into(),
+                        kind: "head".into(),
+                    });
+                } else if r == "HEAD" {
+                    refs.push(GraphRef {
+                        name: "HEAD".into(),
+                        kind: "head".into(),
+                    });
+                } else if let Some(t) = r.strip_prefix("tag: ") {
+                    refs.push(GraphRef {
+                        name: t.into(),
+                        kind: "tag".into(),
+                    });
+                } else if r.ends_with("/HEAD") {
+                    continue;
+                } else if remotes.iter().any(|rm| r.starts_with(&format!("{rm}/"))) {
+                    refs.push(GraphRef {
+                        name: r.into(),
+                        kind: "remote".into(),
+                    });
+                } else {
+                    refs.push(GraphRef {
+                        name: r.into(),
+                        kind: "local".into(),
+                    });
+                }
+            }
+            Some(GraphCommit {
+                hash: p[0].into(),
+                parents: p[1].split_whitespace().map(String::from).collect(),
+                refs,
+                author: p[3].into(),
+                date: p[4].into(),
+                subject: p[5].into(),
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BranchInfo {
     pub name: String,
     pub current: bool,
@@ -243,6 +312,39 @@ impl Git {
             args.push(format!("--author={email}"));
         }
         Ok(parse_commits(&self.ok(args).await?))
+    }
+
+    /// Historique de toutes les branches (locales et distantes) pour le graphe.
+    pub async fn graph(&self, limit: usize) -> Result<Vec<GraphCommit>> {
+        let out = self
+            .ok([
+                "log".to_string(),
+                "--all".into(),
+                "--topo-order".into(),
+                format!("-{}", limit.clamp(1, 2000)),
+                format!("--format=%H{SEP}%P{SEP}%D{SEP}%an{SEP}%aI{SEP}%s"),
+            ])
+            .await?;
+        let remotes: Vec<String> = self
+            .ok(["remote"])
+            .await
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        Ok(parse_graph(&out, &remotes))
+    }
+
+    /// Détail d'un commit : métadonnées et fichiers modifiés (`--stat`).
+    pub async fn show(&self, hash: &str) -> Result<String> {
+        if hash.len() < 4 || hash.len() > 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(DevPilotError::InvalidConfig(format!(
+                "hash de commit invalide : {hash}"
+            )));
+        }
+        self.ok(["show", "--stat", "--format=fuller", "--no-color", hash])
+            .await
     }
 
     pub async fn tags(&self) -> Result<Vec<String>> {
@@ -495,6 +597,30 @@ mod tests {
         assert!(st.files.iter().any(|f| f.path == "new name.php"));
         assert!(st.files.iter().any(|f| f.path == "notes été.txt"));
         assert!(!st.clean);
+    }
+
+    #[test]
+    fn graph_parsing() {
+        let t = format!("a1{SEP}b2 c3{SEP}HEAD -> features/orga, origin/features/orga, tag: v1{SEP}Loïc{SEP}2026-11-24T22:00:00+01:00{SEP}Merge
+b2{SEP}{SEP}origin/HEAD, origin/main{SEP}Loïc{SEP}2026-11-24{SEP}Init
+");
+        let g = parse_graph(&t, &["origin".into()]);
+        assert_eq!(g[0].parents, ["b2", "c3"]);
+        let kinds: Vec<(&str, &str)> = g[0]
+            .refs
+            .iter()
+            .map(|r| (r.name.as_str(), r.kind.as_str()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("features/orga", "head"),
+                ("origin/features/orga", "remote"),
+                ("v1", "tag")
+            ]
+        );
+        assert_eq!(g[1].refs.len(), 1);
+        assert!(g[1].parents.is_empty());
     }
 
     #[test]

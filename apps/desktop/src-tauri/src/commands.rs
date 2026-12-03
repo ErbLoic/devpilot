@@ -606,6 +606,11 @@ async fn git_query(
         "branches" => j(g.branches().await.map_err(e)?),
         "log" => j(g.log(100).await.map_err(e)?),
         "tags" => j(g.tags().await.map_err(e)?),
+        "graph" => j(g
+            .graph(arg.as_deref().and_then(|a| a.parse().ok()).unwrap_or(400))
+            .await
+            .map_err(e)?),
+        "show" => j(g.show(arg.as_deref().unwrap_or("")).await.map_err(e)?),
         "remotes" => j(g.remotes().await.map_err(e)?),
         "diff" => j(g.diff(false, arg.as_deref()).await.map_err(e)?),
         "diff_staged" => j(g.diff(true, arg.as_deref()).await.map_err(e)?),
