@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git", "crates/devpilot-monitor", "crates/devpilot-symfony", "crates/devpilot-workflow"]
+members = ["crates/devpilot-core", "crates/devpilot-executor", "crates/devpilot-config", "crates/devpilot-security", "crates/devpilot-storage", "crates/devpilot-docker", "crates/devpilot-git", "crates/devpilot-monitor", "crates/devpilot-symfony", "crates/devpilot-workflow", "crates/devpilot-engine"]
 
 [workspace.package]
 version = "0.1.0"

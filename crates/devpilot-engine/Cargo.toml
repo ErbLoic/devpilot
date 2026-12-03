@@ -1,0 +1,30 @@
+[package]
+name = "devpilot-engine"
+description = "Façade métier unique partagée par la CLI et la GUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-config.workspace = true
+devpilot-storage.workspace = true
+devpilot-executor.workspace = true
+devpilot-security.workspace = true
+devpilot-docker.workspace = true
+devpilot-symfony.workspace = true
+devpilot-git.workspace = true
+devpilot-monitor.workspace = true
+devpilot-workflow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+which.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

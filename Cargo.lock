@@ -228,6 +228,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "devpilot-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "devpilot-config",
+ "devpilot-core",
+ "devpilot-docker",
+ "devpilot-executor",
+ "devpilot-git",
+ "devpilot-monitor",
+ "devpilot-security",
+ "devpilot-storage",
+ "devpilot-symfony",
+ "devpilot-workflow",
+ "futures",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "which",
+]
+
+[[package]]
 name = "devpilot-executor"
 version = "0.1.0"
 dependencies = [

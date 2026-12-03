@@ -5,11 +5,11 @@
 //! `wsl --shutdown`.
 
 use devpilot_core::WslDistro;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::process::Command;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WslStatus {
     pub installed: bool,
     pub distributions: Vec<WslDistro>,

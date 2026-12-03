@@ -11,7 +11,7 @@ mod process;
 pub mod wsl;
 
 pub use executor::{
-    executor_for, CommandExecutor, CommandOutput, CommandSpec, WindowsExecutor, WslExecutor,
+    executor_for, kill_tree, CommandExecutor, CommandOutput, CommandSpec, WindowsExecutor, WslExecutor,
 };
 pub use process::{ManagedProcess, ProcessInfo, ProcessManager, ProcessState};
 pub use tokio_util::sync::CancellationToken;
