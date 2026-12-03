@@ -264,7 +264,7 @@ mod tests {
         assert!(build(&r).is_err(), "conteneur requis");
         r.container = Some("app; rm -rf /".into());
         assert!(build(&r).is_err());
-        r.container = Some("hub-perso-app-1".into());
+        r.container = Some("demo-app-1".into());
         assert!(build(&r).is_ok());
         let mut w = req(Shell::Wsl);
         w.distribution = Some("--exec".into());

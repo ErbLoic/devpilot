@@ -52,7 +52,7 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ⏳ Registry GitHub (Packages) : nécessite un token classique `read:packages`, non pris en charge
 - ⏳ Déplacement des cartes Kanban (modification des labels) : volontairement non implémenté
 
-## Validation sur un projet réel (hub-perso, Symfony 7.4 + Docker)
+## Validation sur un projet réel (Symfony 7.4 + Docker)
 - ✅ Détection (service `app`, MySQL, port 8080, transports Messenger lus depuis messenger.yaml, phpunit.dist.xml)
 - ✅ Start (Compose up, MySQL healthy, http://localhost:8080 → 200), Doctor 0 erreur, routes, migrations, PHP du conteneur, PHPUnit, Stop
 - ✅ Bug corrigé : Docker Desktop lancé par DevPilot bloquait la console (flux hérités)
@@ -61,7 +61,7 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ Terminal intégré : ConPTY (portable-pty) + xterm.js ; CMD, PowerShell, PowerShell 7, WSL (distribution), shell Docker ; onglets, split, redimensionnement, copier-coller, dossier du projet, ouverture dans Windows Terminal ; sessions conservées en changeant de page — test ConPTY réel
 - ✅ API Client : 7 méthodes, params, headers, body JSON/texte/form/multipart, Bearer/Basic/API Key, environnements et variables `{{x}}`, collections, favoris, historique, import/export cURL et Postman, secrets dans le coffre Windows et masqués à l'export — testé sur serveur local
 - ✅ Dev Tools hors ligne : 22 outils (JSON/YAML/XML/SQL, Base64, URL, JWT sans vérification de signature, UUID, hash SHA, mots de passe, regex, timestamps, diff texte, couleurs, QR, lorem, CSV, .env, codes HTTP, cron, chmod, snippets)
-- ✅ Database Manager : MySQL/MariaDB et PostgreSQL (sqlx), SQLite (rusqlite) ; mots de passe dans le coffre Windows ; détection des bases Docker ; bases, tables, colonnes, données paginées, éditeur SQL (une instruction, confirmation pour DROP/TRUNCATE/ALTER et DELETE/UPDATE sans WHERE), lecture seule par défaut hors local (appliquée aussi côté serveur), historique, export CSV/JSON, dump (mysqldump/pg_dump/SQLite) — testé sur SQLite et sur la MySQL Docker de hub-perso
+- ✅ Database Manager : MySQL/MariaDB et PostgreSQL (sqlx), SQLite (rusqlite) ; mots de passe dans le coffre Windows ; détection des bases Docker ; bases, tables, colonnes, données paginées, éditeur SQL (une instruction, confirmation pour DROP/TRUNCATE/ALTER et DELETE/UPDATE sans WHERE), lecture seule par défaut hors local (appliquée aussi côté serveur), historique, export CSV/JSON, dump (mysqldump/pg_dump/SQLite) — testé sur SQLite et sur une MySQL Docker réelle
 - ✅ Tests frontend Vitest (23) + tests Rust (82) en CI
 
 ## Restant
