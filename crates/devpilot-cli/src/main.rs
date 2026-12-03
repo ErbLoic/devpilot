@@ -44,7 +44,8 @@ pub struct Global {
     #[arg(short = 'y', long, global = true)]
     pub yes: bool,
     /// Désactiver les couleurs.
-    #[arg(long, global = true, env = "NO_COLOR")]
+    /// (convention no-color.org : toute valeur non vide de NO_COLOR, ex. « 1 »).
+    #[arg(long, global = true, env = "NO_COLOR", value_parser = clap::builder::FalseyValueParser::new())]
     pub no_color: bool,
     /// Délai maximal global en secondes.
     #[arg(long, global = true)]
@@ -97,7 +98,7 @@ pub enum Cmd {
         #[arg(long)]
         lint: bool,
     },
-    /// Bases de données (MySQL/MariaDB, PostgreSQL, SQLite).
+    /// Bases de données (MySQL/MariaDB, PostgreSQL, SQLite, SQL Server).
     #[command(subcommand)]
     Db(DbCmd),
     /// Outils qualité (PHPStan, PHP-CS-Fixer en dry-run, ESLint…).
