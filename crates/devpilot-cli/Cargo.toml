@@ -1,0 +1,25 @@
+[package]
+name = "devpilot-cli"
+description = "Interface en ligne de commande de DevPilot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "devpilot-cli"
+path = "src/main.rs"
+
+[dependencies]
+devpilot-engine.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -6,6 +6,7 @@
 mod actions;
 pub use actions::ACTIONS;
 pub mod doctor;
+pub mod extras;
 pub mod gitlab;
 pub mod ide;
 pub mod lifecycle;

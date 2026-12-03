@@ -343,7 +343,7 @@ async fn run_step(
     dry_run: bool,
     run_id: &str,
 ) -> StepResult {
-    let name = step_name(s);
+    let name = substitute(&step_name(s), vars);
     sink.emit(Event::new(run_id, "workflow", EventKind::StepStarted { step: name.clone() }));
     let t = Instant::now();
     let (status, message, attempts) = if dry_run {
