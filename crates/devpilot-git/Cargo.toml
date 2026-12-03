@@ -1,0 +1,22 @@
+[package]
+name = "devpilot-git"
+description = "Git local (via le Git de l'environnement du projet) et intégration GitLab API v4"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+devpilot-executor.workspace = true
+devpilot-security.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+url.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
