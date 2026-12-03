@@ -46,6 +46,7 @@ const MARKERS: &[&str] = &[
     "Makefile",
     "bin/console",
     "phpunit.xml",
+    "phpunit.dist.xml",
     "phpunit.xml.dist",
     "phpstan.neon",
     "phpstan.neon.dist",
@@ -231,6 +232,11 @@ pub fn detect_project(
     if env_keys.contains("MESSENGER_TRANSPORT_DSN") {
         cfg.messenger.enabled = cfg.messenger.enabled || is_symfony;
     }
+    if cfg.messenger.enabled {
+        if let Ok(text) = std::fs::read_to_string(fs_path.join("config/packages/messenger.yaml")) {
+            cfg.messenger.transports = parse_messenger_transports(&text);
+        }
+    }
     if cfg.messenger.enabled && cfg.messenger.transports.is_empty() {
         cfg.messenger.transports = vec!["async".into()];
         notes.push(
@@ -241,7 +247,10 @@ pub fn detect_project(
     // --- Qualité --------------------------------------------------------------
     let mut tools = Vec::new();
     let tool_markers: &[(&str, &[&str])] = &[
-        ("phpunit", &["phpunit.xml", "phpunit.xml.dist"]),
+        (
+            "phpunit",
+            &["phpunit.xml", "phpunit.xml.dist", "phpunit.dist.xml"],
+        ),
         ("phpstan", &["phpstan.neon", "phpstan.neon.dist"]),
         ("psalm", &["psalm.xml"]),
         (
@@ -307,6 +316,46 @@ pub fn detect_project(
         notes,
         proposal: cfg,
     })
+}
+
+/// Transports Messenger à consommer : clés de `transports:` hors transport
+/// d'échec (`failure_transport`) et transports synchrones (`sync://`).
+pub fn parse_messenger_transports(yaml: &str) -> Vec<String> {
+    let mut failure = None;
+    let mut out = Vec::new();
+    let mut block_indent: Option<usize> = None;
+    let mut key_indent: Option<usize> = None;
+    for line in yaml.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if let Some(v) = t.strip_prefix("failure_transport:") {
+            failure = Some(v.trim().trim_matches(['\'', '"']).to_string());
+        }
+        if t == "transports:" {
+            block_indent = Some(indent);
+            key_indent = None;
+            continue;
+        }
+        if let Some(b) = block_indent {
+            if indent <= b {
+                block_indent = None;
+                continue;
+            }
+            let ki = *key_indent.get_or_insert(indent);
+            if indent == ki {
+                if let Some((k, v)) = t.split_once(':') {
+                    if !v.contains("sync://") {
+                        out.push(k.trim().trim_matches(['\'', '"']).to_string());
+                    }
+                }
+            }
+        }
+    }
+    out.retain(|t| Some(t) != failure.as_ref());
+    out
 }
 
 fn read_json(path: &Path) -> Option<serde_json::Value> {
@@ -425,5 +474,14 @@ volumes:
         // Les valeurs du .env ne doivent jamais apparaître.
         assert!(!serde_json::to_string(&d).unwrap().contains("ne-pas-lire"));
         c.validate().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod messenger_tests {
+    #[test]
+    fn transports_exclude_failure_and_sync() {
+        let y = "framework:\n    messenger:\n        failure_transport: failed\n        transports:\n            async:\n                dsn: '%env(X)%'\n                retry_strategy:\n                    max_retries: 3\n            failed: 'doctrine://default?queue_name=failed'\n            sync: 'sync://'\n        routing:\n            A: async\n";
+        assert_eq!(super::parse_messenger_transports(y), ["async"]);
     }
 }

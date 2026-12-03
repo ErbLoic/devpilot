@@ -656,13 +656,11 @@ pub fn open_target(target: &str) -> Result<()> {
     }
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe")
-            .arg(target)
-            .spawn()?;
+        devpilot_executor::spawn_detached(std::process::Command::new("explorer.exe").arg(target))?;
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("xdg-open").arg(target).spawn()?;
+        devpilot_executor::spawn_detached(std::process::Command::new("xdg-open").arg(target))?;
     }
     Ok(())
 }

@@ -153,7 +153,13 @@ impl Compose {
                         a.iter()
                             .filter(|p| p["PublishedPort"].as_u64().unwrap_or(0) > 0)
                             .map(|p| format!("{}->{}", p["PublishedPort"], p["TargetPort"]))
-                            .collect()
+                            .fold(Vec::new(), |mut acc: Vec<String>, x| {
+                                // IPv4 et IPv6 publient le même port : une seule entrée.
+                                if !acc.contains(&x) {
+                                    acc.push(x);
+                                }
+                                acc
+                            })
                     })
                     .unwrap_or_default(),
             })

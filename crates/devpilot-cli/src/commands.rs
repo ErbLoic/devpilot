@@ -323,7 +323,7 @@ fn gui(ctx: &Ctx) -> Result<u8> {
                 tool: "DevPilot.exe".into(),
                 env: dir.display().to_string(),
             })?;
-    std::process::Command::new(gui).spawn()?;
+    devpilot_engine::executor::spawn_detached(&mut std::process::Command::new(gui))?;
     ctx.out.info("DevPilot lancé.");
     Ok(0)
 }

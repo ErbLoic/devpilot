@@ -68,3 +68,21 @@ mod tests {
         );
     }
 }
+
+/// Lance une application externe (Docker Desktop, IDE, terminal, navigateur)
+/// totalement détachée : aucun flux hérité, pour ne pas bloquer la console
+/// appelante ni lier la durée de vie de l'application à DevPilot.
+pub fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result<()> {
+    use std::process::Stdio;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    cmd.spawn().map(|_| ())
+}

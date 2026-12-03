@@ -526,7 +526,7 @@ pub fn start_desktop() -> Result<()> {
     let exe = desktop_executable().ok_or_else(|| {
         DevPilotError::DockerUnavailable("Docker Desktop n'est pas installé".into())
     })?;
-    std::process::Command::new(exe).spawn()?;
+    devpilot_executor::spawn_detached(&mut std::process::Command::new(exe))?;
     Ok(())
 }
 

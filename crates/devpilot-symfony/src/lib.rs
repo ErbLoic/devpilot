@@ -393,6 +393,12 @@ pub async fn php_info(
         .map(|l| l.trim().to_ascii_lowercase())
         .filter(|l| !l.is_empty() && !l.starts_with('['))
         .collect();
+    let extensions: Vec<String> = {
+        let mut e = extensions;
+        e.sort();
+        e.dedup();
+        e
+    };
     let required: Vec<String> = composer_json
         .and_then(|c| c["require"].as_object())
         .map(|r| {

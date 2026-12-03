@@ -107,7 +107,7 @@ impl Engine {
                 cmd.arg(Engine::fs_path(cfg));
             }
         }
-        cmd.spawn()?;
+        devpilot_executor::spawn_detached(&mut cmd)?;
         Ok(ide.name.clone())
     }
 
@@ -151,7 +151,7 @@ impl Engine {
                 c
             }
         };
-        cmd.spawn()?;
+        devpilot_executor::spawn_detached(&mut cmd)?;
         Ok(())
     }
 

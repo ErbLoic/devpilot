@@ -217,6 +217,7 @@ pub async fn windows_ports(listening_only: bool) -> Result<Vec<PortEntry>> {
         .unwrap_or_default();
     let mut ports: Vec<PortEntry> = parse_netstat(&out.stdout)
         .into_iter()
+        .filter(|p| p.pid != Some(0))
         .filter(|p| !listening_only || p.state == "LISTENING" || p.protocol == "UDP")
         .map(|mut p| {
             p.process = p.pid.and_then(|pid| names.get(&pid).cloned());
