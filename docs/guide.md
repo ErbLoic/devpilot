@@ -49,6 +49,13 @@ devpilot github runs watch
 devpilot github issues start 12 --kind fix
 ```
 
+## Databases
+`devpilot db add --name hub --kind mysql --port 3306 --database hub --user app --password-stdin`, puis `devpilot db query hub "SELECT …"`. Les connexions non locales sont en lecture seule par défaut, et ce mode est aussi appliqué côté serveur (`SET SESSION TRANSACTION READ ONLY`). `devpilot db suggest` liste les bases MySQL/PostgreSQL lancées dans Docker.
+
+## API Client et terminal
+- **API Client** : les variables `{{nom}}` dont le nom contient token, secret, password ou key sont stockées dans le Gestionnaire d'identifiants Windows. L'export (cURL, collections) masque les secrets par défaut.
+- **Terminal** : Ctrl+Maj+C et Ctrl+Maj+V pour copier et coller ; Ctrl+C interrompt la commande en cours.
+
 ## Workflows
 Les workflows sont des fichiers `*.toml` dans le dossier `workflows` de la configuration :
 
@@ -92,6 +99,12 @@ Autocomplétion PowerShell :
 
 ```powershell
 devpilot completions powershell | Out-String | Invoke-Expression
+```
+
+## Tests
+```powershell
+cargo test --workspace           # tests Rust
+cd apps/desktop; npm test        # tests frontend (Vitest)
 ```
 
 ## Dépannage
