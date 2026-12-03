@@ -2445,6 +2445,32 @@ async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
                 }
             });
         }
+        DbCmd::Backups { name } => {
+            let l = ctx.e.db_backups(name)?;
+            out.result(&l, || {
+                table(
+                    &["fichier", "taille", "modifié"],
+                    l.iter()
+                        .map(|b| vec![b.file.clone(), b.size.to_string(), b.modified.clone()])
+                        .collect(),
+                )
+            });
+        }
+        DbCmd::Restore {
+            name,
+            file,
+            database,
+        } => {
+            let src = if file.is_file() {
+                file.clone()
+            } else {
+                ctx.e.paths().backups_dir().join(file)
+            };
+            let m = ctx
+                .confirmed(|y| ctx.e.db_restore(name, database.as_deref(), &src, y))
+                .await?;
+            out.result(&serde_json::json!({ "message": m }), || m.clone());
+        }
     }
     Ok(0)
 }

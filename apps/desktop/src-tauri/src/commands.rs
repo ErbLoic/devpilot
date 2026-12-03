@@ -1020,6 +1020,23 @@ async fn db_action(
             ));
             j(en.db_dump(&name, d, &dest).await.map_err(e)?)
         }
+        "backups" => j(en.db_backups(&name).map_err(e)?),
+        "restore" => {
+            // Uniquement un fichier listé du dossier de sauvegardes (pas de chemin arbitraire).
+            let file = sql.unwrap_or_default();
+            if !en
+                .db_backups(&name)
+                .map_err(e)?
+                .iter()
+                .any(|b| b.file == file)
+            {
+                return Err(e(DevPilotError::Forbidden(format!(
+                    "sauvegarde inconnue : {file}"
+                ))));
+            }
+            let src = en.paths().backups_dir().join(&file);
+            j(en.db_restore(&name, d, &src, confirmed).await.map_err(e)?)
+        }
         _ => Err(e(DevPilotError::Forbidden(action))),
     }
 }

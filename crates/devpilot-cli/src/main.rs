@@ -771,6 +771,17 @@ pub enum DbCmd {
         #[arg(long)]
         database: Option<String>,
     },
+    /// Dumps disponibles dans le dossier de sauvegardes.
+    Backups {
+        name: String,
+    },
+    /// Restaurer un dump (.sql ou copie SQLite) — action destructive.
+    Restore {
+        name: String,
+        file: std::path::PathBuf,
+        #[arg(long)]
+        database: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]

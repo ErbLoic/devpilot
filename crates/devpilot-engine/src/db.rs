@@ -787,6 +787,178 @@ impl Engine {
             dest.display()
         ))
     }
+
+    /// Dumps disponibles pour une connexion dans le dossier de sauvegardes
+    /// (les plus récents d'abord).
+    pub fn db_backups(&self, name: &str) -> Result<Vec<DbBackup>> {
+        let prefix = format!("{}-", devpilot_core::slugify(name));
+        let dir = self.paths().backups_dir();
+        let mut out = Vec::new();
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return Ok(out);
+        };
+        for f in rd.flatten() {
+            let file = f.file_name().to_string_lossy().to_string();
+            let meta = match f.metadata() {
+                Ok(m) if m.is_file() => m,
+                _ => continue,
+            };
+            if !file.starts_with(&prefix) || !(file.ends_with(".sql") || file.ends_with(".db")) {
+                continue;
+            }
+            let modified = meta
+                .modified()
+                .ok()
+                .map(|t| chrono::DateTime::<chrono::Local>::from(t).to_rfc3339())
+                .unwrap_or_default();
+            out.push(DbBackup {
+                file,
+                size: meta.len(),
+                modified,
+            });
+        }
+        out.sort_by(|a, b| b.modified.cmp(&a.modified));
+        Ok(out)
+    }
+
+    /// Restaure (importe) un dump dans la base. Action destructive :
+    /// interdite en lecture seule, confirmation explicite obligatoire.
+    /// SQLite : fichier de base (copie via l'API backup) ou script SQL ;
+    /// MySQL : client `mysql` ; PostgreSQL : `psql` en une transaction.
+    pub async fn db_restore(
+        &self,
+        name: &str,
+        database: Option<&str>,
+        src: &std::path::Path,
+        confirmed: bool,
+    ) -> Result<String> {
+        let c = self.db_connection(name)?;
+        if c.read_only {
+            return Err(DevPilotError::Forbidden(format!(
+                "connexion « {} » en lecture seule : restauration impossible",
+                c.name
+            )));
+        }
+        if !src.is_file() {
+            return Err(DevPilotError::InvalidConfig(format!(
+                "{} introuvable",
+                src.display()
+            )));
+        }
+        let db = database.unwrap_or(&c.database).to_string();
+        require_confirmation(
+            Risk::Destructive,
+            confirmed,
+            &format!(
+                "restaurer {} dans « {} »{} ({}) : les données existantes peuvent être écrasées",
+                src.file_name().unwrap_or_default().to_string_lossy(),
+                c.name,
+                if db.is_empty() {
+                    String::new()
+                } else {
+                    format!(" / {db}")
+                },
+                if c.environment.is_empty() {
+                    "local"
+                } else {
+                    &c.environment
+                }
+            ),
+        )?;
+        let pw = SecretStore::get(&c.secret_key())?.unwrap_or_default();
+        let out = match c.kind {
+            DbKind::Mssql => {
+                return Err(DevPilotError::Other(
+                    "restauration SQL Server non prise en charge : utilisez RESTORE DATABASE côté serveur ou SSMS".into(),
+                ))
+            }
+            DbKind::Sqlite => {
+                let path = c.path.clone().unwrap_or_default();
+                let src = src.to_path_buf();
+                return tokio::task::spawn_blocking(move || -> Result<String> {
+                    let mut conn = rusqlite::Connection::open(&path).map_err(db_err)?;
+                    if is_sqlite_file(&src) {
+                        conn.restore(
+                            rusqlite::DatabaseName::Main,
+                            &src,
+                            None::<fn(rusqlite::backup::Progress)>,
+                        )
+                        .map_err(db_err)?;
+                        Ok("base SQLite restaurée".into())
+                    } else {
+                        let sql = std::fs::read_to_string(&src)?;
+                        let tx = conn.transaction().map_err(db_err)?;
+                        tx.execute_batch(&sql).map_err(db_err)?;
+                        tx.commit().map_err(db_err)?;
+                        Ok("script SQL importé".into())
+                    }
+                })
+                .await
+                .map_err(db_err)?;
+            }
+            DbKind::Mysql => {
+                let tool = which::which("mysql").map_err(|_| DevPilotError::ToolNotFound {
+                    tool: "mysql".into(),
+                    env: "Windows".into(),
+                })?;
+                let mut cmd = tokio::process::Command::new(tool);
+                cmd.args(["-h", &c.host, "-P", &c.port.to_string(), "-u", &c.user, &db])
+                    .env("MYSQL_PWD", &pw)
+                    .stdin(std::fs::File::open(src)?);
+                cmd.output().await?
+            }
+            DbKind::Postgres => {
+                let tool = which::which("psql").map_err(|_| DevPilotError::ToolNotFound {
+                    tool: "psql".into(),
+                    env: "Windows".into(),
+                })?;
+                let mut cmd = tokio::process::Command::new(tool);
+                cmd.args([
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "--single-transaction",
+                    "-q",
+                    "-h",
+                    &c.host,
+                    "-p",
+                    &c.port.to_string(),
+                    "-U",
+                    &c.user,
+                    "-d",
+                    &db,
+                    "-f",
+                ])
+                .arg(src)
+                .env("PGPASSWORD", &pw);
+                cmd.output().await?
+            }
+        };
+        if !out.status.success() {
+            return Err(db_err(String::from_utf8_lossy(&out.stderr)));
+        }
+        Ok(format!(
+            "dump {} restauré dans « {} »",
+            src.display(),
+            c.name
+        ))
+    }
+}
+
+/// Dump présent dans le dossier de sauvegardes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DbBackup {
+    pub file: String,
+    pub size: u64,
+    pub modified: String,
+}
+
+fn is_sqlite_file(p: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut h = [0u8; 16];
+    std::fs::File::open(p)
+        .and_then(|mut f| f.read_exact(&mut h))
+        .map(|_| &h == b"SQLite format 3\0")
+        .unwrap_or(false)
 }
 
 async fn run_sqlx<'c, C, R>(
@@ -1152,6 +1324,60 @@ mod tests {
         let dump = dir.path().join("copie.db");
         e.db_dump("demo", None, &dump).await.unwrap();
         assert!(dump.exists());
+        // restauration : confirmation requise, puis la copie remplace la base
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute("DELETE FROM users", []).unwrap();
+        drop(c);
+        assert!(matches!(
+            e.db_restore("demo", None, &dump, false).await,
+            Err(DevPilotError::ConfirmationRequired(_))
+        ));
+        e.db_restore("demo", None, &dump, true).await.unwrap();
+        let r = e.db_browse("demo", None, "users", 10, 0).await.unwrap();
+        assert_eq!(r.rows.len(), 1);
+        // script SQL
+        let script = dir.path().join("ajout.sql");
+        std::fs::write(&script, "INSERT INTO users (nom) VALUES ('Émile');").unwrap();
+        e.db_restore("demo", None, &script, true).await.unwrap();
+        let r = e.db_browse("demo", None, "users", 10, 0).await.unwrap();
+        assert_eq!(r.rows.len(), 2);
+        // liste des sauvegardes
+        let bdir = e.paths().backups_dir();
+        std::fs::create_dir_all(&bdir).unwrap();
+        std::fs::copy(&dump, bdir.join("demo-20260101-000000.db")).unwrap();
+        std::fs::write(bdir.join("autre-20260101-000000.sql"), "").unwrap();
+        let b = e.db_backups("demo").unwrap();
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].file, "demo-20260101-000000.db");
+    }
+
+    #[tokio::test]
+    async fn restore_refused_when_read_only() {
+        let (e, dir) = crate::test_engine();
+        let path = dir.path().join("ro.db");
+        rusqlite::Connection::open(&path).unwrap();
+        e.save_db_connection(
+            DbConnection {
+                name: "ro".into(),
+                kind: DbKind::Sqlite,
+                host: String::new(),
+                port: 0,
+                database: String::new(),
+                user: String::new(),
+                path: Some(path.to_string_lossy().into()),
+                read_only: true,
+                environment: "local".into(),
+                project: None,
+                windows_auth: false,
+                trust_server_certificate: false,
+            },
+            None,
+        )
+        .unwrap();
+        assert!(matches!(
+            e.db_restore("ro", None, &path, true).await,
+            Err(DevPilotError::Forbidden(_))
+        ));
     }
 }
 

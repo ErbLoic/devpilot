@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, Download, Lock, Play, Plus, Save, Table2, Trash2, Unlock } from "lucide-react";
+import { Database, Download, History, Lock, Play, Plus, Save, Table2, Trash2, Unlock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Label, PageHeader, Select, SkeletonRows, Tabs, Textarea } from "@/components/ui";
@@ -165,6 +165,7 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
   const [sql, setSql] = useState("SELECT 1");
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const act = (action: string, extra: Record<string, unknown> = {}) => call<unknown>("db_action", { name, action, database: db || null, table: null, sql: null, limit: null, offset: null, confirmed: false, ...extra });
   const { data: version, error: connErr } = useQuery({ queryKey: ["db-test", name], queryFn: () => act("test") as Promise<string> });
   const { data: dbs } = useQuery({ queryKey: ["db-dbs", name], queryFn: () => act("databases") as Promise<string[]>, enabled: !!version });
@@ -180,9 +181,15 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
     if (r) setResult(r);
   };
 
+  const restore = async (file: string) => {
+    const r = await runAction((y) => call<string>("db_action", { name, action: "restore", database: db || null, table: null, sql: file, limit: null, offset: null, confirmed: y }), { title: `Restaurer « ${name} » (${conn.environment || "local"})`, success: (m) => String(m) });
+    if (r !== undefined) setRestoreOpen(false);
+  };
+
   if (connErr) return <Card><CardHeader title={name} /><ErrorBox error={connErr} /></Card>;
   return (
     <div className="grid min-w-0 grid-cols-[220px_1fr] gap-4">
+      {restoreOpen && <RestoreDialog name={name} onPick={restore} onClose={() => setRestoreOpen(false)} />}
       <Card className="max-h-[calc(100vh-9rem)] overflow-auto">
         <div className="space-y-2 border-b p-3">
           <div className="text-[12px] text-muted-foreground">{version ? `Connecté · ${String(version).slice(0, 40)}` : "Connexion…"}</div>
@@ -202,6 +209,7 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
           <Badge tone={local ? "neutral" : "danger"}>{conn.environment || (local ? "local" : "distant")}</Badge>
           <span className="text-muted-foreground">{conn.read_only ? "lecture seule" : "écriture autorisée"}</span>
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => runAction(() => act("dump") as Promise<string>, { success: (m) => String(m) })}><Download /> Dump</Button>
+          <Button size="sm" variant="ghost" disabled={conn.read_only} title={conn.read_only ? "Connexion en lecture seule" : undefined} onClick={() => setRestoreOpen(true)}><History /> Restaurer</Button>
         </div>
         <Tabs value={tab} onChange={setTab} tabs={[{ id: "sql", label: "Éditeur SQL" }, { id: "data", label: table ? `Données · ${table}` : "Données" }, { id: "columns", label: "Colonnes" }, { id: "history", label: "Historique" }]} />
         {tab === "sql" && (
@@ -249,3 +257,25 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
   );
 }
 
+
+interface Backup { file: string; size: number; modified: string }
+
+function RestoreDialog({ name, onPick, onClose }: { name: string; onPick: (file: string) => void; onClose: () => void }) {
+  const { data, isLoading, error } = useQuery({ queryKey: ["db-backups", name], queryFn: () => call<Backup[]>("db_action", { name, action: "backups", database: null, table: null, sql: null, limit: null, offset: null, confirmed: false }) });
+  return (
+    <Dialog open onClose={onClose} title={`Restaurer un dump · ${name}`}>
+      <p className="mb-2 text-[12px] text-muted-foreground">Dumps créés par DevPilot (dossier de sauvegardes). La restauration peut écraser les données existantes.</p>
+      {isLoading ? <SkeletonRows /> : error ? <ErrorBox error={error} /> : !data?.length ? <Empty title="Aucun dump" description="Créez d'abord un dump avec le bouton Dump." /> : (
+        <ul className="divide-y rounded border">
+          {data.map((b) => (
+            <li key={b.file} className="flex items-center gap-3 px-3 py-2">
+              <code className="min-w-0 flex-1 truncate">{b.file}</code>
+              <span className="text-[11px] text-muted-foreground">{(b.size / 1024).toFixed(1)} Ko</span>
+              <Button size="sm" variant="danger" onClick={() => onPick(b.file)}>Restaurer</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
