@@ -6,6 +6,7 @@
 mod actions;
 pub use actions::ACTIONS;
 pub mod ci;
+pub mod db;
 pub mod doctor;
 pub mod extras;
 pub mod github;

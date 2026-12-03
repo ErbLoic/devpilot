@@ -930,6 +930,105 @@ async fn gitlab_registry(s: State<'_, AppState>, slug: String) -> R<Value> {
     Ok(Value::Array(out))
 }
 
+// ---------------------------------------------------------- Database Manager
+
+use devpilot_engine::db::DbConnection;
+
+#[tauri::command]
+async fn db_connections(s: State<'_, AppState>) -> R<Value> {
+    let en = eng(&s);
+    let list = en.db_connections().map_err(e)?;
+    j(list
+        .into_iter()
+        .map(|c| {
+            let local = c.is_local();
+            json!({ "connection": c, "local": local })
+        })
+        .collect::<Vec<_>>())
+}
+
+#[tauri::command]
+async fn db_save(
+    s: State<'_, AppState>,
+    connection: DbConnection,
+    password: Option<String>,
+) -> R<()> {
+    eng(&s)
+        .save_db_connection(connection, password.as_deref())
+        .map_err(e)
+}
+
+#[tauri::command]
+async fn db_remove(s: State<'_, AppState>, name: String) -> R<()> {
+    eng(&s).remove_db_connection(&name).map_err(e)
+}
+
+#[tauri::command]
+async fn db_action(
+    s: State<'_, AppState>,
+    name: String,
+    action: String,
+    database: Option<String>,
+    table: Option<String>,
+    sql: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+    confirmed: bool,
+) -> R<Value> {
+    let en = eng(&s);
+    let d = database.as_deref().filter(|x| !x.is_empty());
+    match action.as_str() {
+        "test" => j(en.db_test(&name).await.map_err(e)?),
+        "databases" => j(en.db_databases(&name).await.map_err(e)?),
+        "tables" => j(en.db_tables(&name, d).await.map_err(e)?),
+        "columns" => j(en
+            .db_columns(&name, d, table.as_deref().unwrap_or(""))
+            .await
+            .map_err(e)?),
+        "browse" => j(en
+            .db_browse(
+                &name,
+                d,
+                table.as_deref().unwrap_or(""),
+                limit.unwrap_or(100),
+                offset.unwrap_or(0),
+            )
+            .await
+            .map_err(e)?),
+        "query" => j(en
+            .db_query(&name, d, sql.as_deref().unwrap_or(""), confirmed)
+            .await
+            .map_err(e)?),
+        "history" => j(en.db_history().map_err(e)?),
+        "dump" => {
+            let dir = en.paths().backups_dir();
+            std::fs::create_dir_all(&dir).map_err(|x| e(x.into()))?;
+            let ext = if en
+                .db_connections()
+                .map_err(e)?
+                .iter()
+                .any(|c| c.name == name && c.kind == devpilot_engine::db::DbKind::Sqlite)
+            {
+                "db"
+            } else {
+                "sql"
+            };
+            let dest = dir.join(format!(
+                "{}-{}.{ext}",
+                devpilot_engine::core::slugify(&name),
+                chrono::Local::now().format("%Y%m%d-%H%M%S")
+            ));
+            j(en.db_dump(&name, d, &dest).await.map_err(e)?)
+        }
+        _ => Err(e(DevPilotError::Forbidden(action))),
+    }
+}
+
+#[tauri::command]
+async fn db_suggestions(s: State<'_, AppState>) -> R<Value> {
+    j(eng(&s).db_suggestions().await.map_err(e)?)
+}
+
 // --------------------------------------------------------------- API Client
 
 /// Envoi d'une requête HTTP (toujours à l'initiative de l'utilisateur).
@@ -1330,6 +1429,11 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         forge_notif_settings,
         github_pr_detail,
         http_send,
+        db_connections,
+        db_save,
+        db_remove,
+        db_action,
+        db_suggestions,
         crate::terminal::pty_open,
         crate::terminal::pty_write,
         crate::terminal::pty_resize,

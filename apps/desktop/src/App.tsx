@@ -10,12 +10,12 @@ import { call, errorMessage, inTauri } from "./lib/api";
 import { useApp, type Page } from "./lib/store";
 import type { DevEvent } from "./lib/types";
 import { ApiClientPage } from "./pages/ApiClient";
+import { DatabasesPage } from "./pages/Databases";
 import { DevToolsPage } from "./pages/DevTools";
 import { DockerPage } from "./pages/Docker";
 import { GitPage } from "./pages/Git";
 import { LogsPage } from "./pages/Logs";
 import { OverviewPage } from "./pages/Overview";
-import { PlannedPage } from "./pages/Planned";
 import { ProjectsPage } from "./pages/Projects";
 import { SettingsPage } from "./pages/Settings";
 import { SymfonyPage } from "./pages/Symfony";
@@ -130,7 +130,7 @@ export default function App() {
             {page === "workflows" && <WorkflowsPage />}
             {page === "system" && <SystemPage />}
             {page === "settings" && <SettingsPage />}
-            {page === "databases" && <PlannedPage page="databases" />}
+            {page === "databases" && <DatabasesPage />}
             {page === "api" && <ApiClientPage />}
             {page === "devtools" && <DevToolsPage />}
           </div>

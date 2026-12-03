@@ -109,6 +109,7 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         Cmd::Git(g) => git(&ctx, g).await,
         Cmd::Gitlab(g) => gitlab(&ctx, g).await,
         Cmd::Github(g) => crate::github::github(&ctx, g).await,
+        Cmd::Db(d) => db(&ctx, d).await,
         Cmd::Ci { lint } => {
             let cfg = ctx.project(None)?;
             let ov = ctx.e.ci_overview(cfg.slug(), *lint).await?;
@@ -2292,4 +2293,153 @@ async fn workflow(ctx: &Ctx<'_>, cmd: &WorkflowCmd) -> Result<u8> {
             Ok(0)
         }
     }
+}
+
+async fn db(ctx: &Ctx<'_>, cmd: &DbCmd) -> Result<u8> {
+    use devpilot_engine::db::{DbConnection, DbKind};
+    let out = ctx.out;
+    match cmd {
+        DbCmd::List => {
+            let l = ctx.e.db_connections()?;
+            out.result(&l, || {
+                table(
+                    &["nom", "type", "hôte", "base", "utilisateur", "mode"],
+                    l.iter()
+                        .map(|c| {
+                            vec![
+                                c.name.clone(),
+                                format!("{:?}", c.kind).to_lowercase(),
+                                if c.kind == DbKind::Sqlite {
+                                    c.path.clone().unwrap_or_default()
+                                } else {
+                                    format!("{}:{}", c.host, c.port)
+                                },
+                                c.database.clone(),
+                                c.user.clone(),
+                                if c.read_only {
+                                    out.warn("lecture seule")
+                                } else {
+                                    "écriture".into()
+                                },
+                            ]
+                        })
+                        .collect(),
+                )
+            });
+        }
+        DbCmd::Suggest => {
+            let l = ctx.e.db_suggestions().await?;
+            out.result(&l, || {
+                table(
+                    &["nom", "type", "hôte", "port", "conteneur"],
+                    l.iter()
+                        .map(|c| {
+                            vec![
+                                c.name.clone(),
+                                format!("{:?}", c.kind).to_lowercase(),
+                                c.host.clone(),
+                                c.port.to_string(),
+                                c.container.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
+        }
+        DbCmd::Add {
+            name,
+            kind,
+            host,
+            port,
+            database,
+            user,
+            path,
+            writable,
+            password_stdin,
+        } => {
+            let kind = match kind.as_str() {
+                "mysql" => DbKind::Mysql,
+                "postgres" => DbKind::Postgres,
+                _ => DbKind::Sqlite,
+            };
+            let mut c = DbConnection {
+                name: name.clone(),
+                kind,
+                host: host.clone(),
+                port: *port,
+                database: database.clone(),
+                user: user.clone(),
+                path: path.clone(),
+                read_only: true,
+                environment: String::new(),
+                project: None,
+            };
+            // Lecture seule par défaut ; l'écriture sur une base distante exige une confirmation.
+            c.read_only = !*writable
+                || (!c.is_local()
+                    && !confirm(
+                        &format!("Autoriser l'écriture sur une base NON locale ({host}) ?"),
+                        ctx.g.yes,
+                    ));
+            let pw = if *password_stdin {
+                let mut s = String::new();
+                std::io::stdin().read_line(&mut s)?;
+                Some(s.trim_end().to_string())
+            } else {
+                None
+            };
+            ctx.e.save_db_connection(c, pw.as_deref())?;
+            out.info(&format!("Connexion « {name} » enregistrée."));
+        }
+        DbCmd::Remove { name } => {
+            ctx.e.remove_db_connection(name)?;
+            out.info("Connexion supprimée (mot de passe effacé).");
+        }
+        DbCmd::Test { name } => {
+            let v = ctx.e.db_test(name).await?;
+            out.result(&serde_json::json!({ "version": v }), || {
+                format!("{} connecté — {v}", out.ok("✓"))
+            });
+        }
+        DbCmd::Tables { name, database } => {
+            let t = ctx.e.db_tables(name, database.as_deref()).await?;
+            out.result(&t, || t.join("\n"));
+        }
+        DbCmd::Query {
+            name,
+            sql,
+            database,
+        } => {
+            let r = ctx
+                .confirmed(|y| ctx.e.db_query(name, database.as_deref(), sql, y))
+                .await?;
+            out.result(&r, || match r.affected {
+                Some(n) => format!("{n} ligne(s) affectée(s) en {} ms", r.duration_ms),
+                None => {
+                    let cols: Vec<&str> = r.columns.iter().map(|s| s.as_str()).collect();
+                    table(
+                        &cols,
+                        r.rows
+                            .iter()
+                            .map(|row| {
+                                row.iter()
+                                    .map(|v| match v {
+                                        serde_json::Value::String(s) => s.clone(),
+                                        serde_json::Value::Null => "NULL".into(),
+                                        o => o.to_string(),
+                                    })
+                                    .collect()
+                            })
+                            .collect(),
+                    ) + &format!(
+                        "\n{} ligne(s){} en {} ms",
+                        r.rows.len(),
+                        if r.truncated { " (tronqué)" } else { "" },
+                        r.duration_ms
+                    )
+                }
+            });
+        }
+    }
+    Ok(0)
 }

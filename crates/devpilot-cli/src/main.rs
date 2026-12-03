@@ -97,6 +97,9 @@ pub enum Cmd {
         #[arg(long)]
         lint: bool,
     },
+    /// Bases de données (MySQL/MariaDB, PostgreSQL, SQLite).
+    #[command(subcommand)]
+    Db(DbCmd),
     /// Outils qualité (PHPStan, PHP-CS-Fixer en dry-run, ESLint…).
     #[command(subcommand)]
     Quality(QualityCmd),
@@ -714,6 +717,52 @@ pub enum GhIssuesCmd {
     },
     Close {
         number: u64,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DbCmd {
+    List,
+    /// Bases détectées dans les conteneurs Docker.
+    Suggest,
+    /// Ajouter une connexion (mot de passe lu sur stdin, stocké dans le coffre Windows).
+    Add {
+        #[arg(long)]
+        name: String,
+        #[arg(long, value_parser = ["mysql", "postgres", "sqlite"])]
+        kind: String,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        #[arg(long, default_value = "")]
+        database: String,
+        #[arg(long, default_value = "")]
+        user: String,
+        #[arg(long)]
+        path: Option<String>,
+        /// Autoriser l'écriture (par défaut : lecture seule hors local).
+        #[arg(long)]
+        writable: bool,
+        #[arg(long)]
+        password_stdin: bool,
+    },
+    Remove {
+        name: String,
+    },
+    Test {
+        name: String,
+    },
+    Tables {
+        name: String,
+        #[arg(long)]
+        database: Option<String>,
+    },
+    Query {
+        name: String,
+        sql: String,
+        #[arg(long)]
+        database: Option<String>,
     },
 }
 
