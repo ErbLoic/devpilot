@@ -3,6 +3,7 @@ import { ExternalLink, GitBranch, GitMerge, GitPullRequest, Play, RefreshCw, Rot
 import { useState } from "react";
 import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
+import { GitHubActions, GitHubIssues, GitHubPullRequests } from "./GitHubViews";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call } from "@/lib/api";
@@ -18,26 +19,48 @@ export function GitPage() {
   const [tab, setTab] = useState<Tab>("repos");
   const { activeProject, setPage } = useApp();
   const { data: accounts } = useQuery<{ url: string }[]>({ queryKey: ["gitlab-accounts"], queryFn: () => call("gitlab_accounts", { verify: false }) });
+  const { data: ghAccounts } = useQuery<{ url: string }[]>({ queryKey: ["github-accounts"], queryFn: () => call("github_accounts", { verify: false }) });
+  // Forge du projet actif (remote origin) : GitHub ou GitLab.
+  const { data: forge } = useQuery<"github" | "gitlab" | null>({ queryKey: ["forge", activeProject], queryFn: () => call("project_forge", { slug: activeProject }), enabled: !!activeProject });
   const hasGitlab = !!accounts?.length;
+  const hasGithub = !!ghAccounts?.length;
+  const github = forge === "github" || (!activeProject && hasGithub && !hasGitlab);
+  const connected = github ? hasGithub : hasGitlab;
+  const name = github ? "GitHub" : "GitLab";
   return (
     <div>
-      <PageHeader title="Git & GitLab" icon={<GitBranch />} description={hasGitlab ? `${accounts!.length} compte(s) GitLab configuré(s)` : "GitLab non configuré : les fonctions Git locales restent disponibles."} actions={!hasGitlab && <Button variant="secondary" onClick={() => setPage("settings")}>Configurer GitLab</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "repos", label: "Tous les dépôts" }, { id: "changes", label: "Projet actif" }, { id: "mrs", label: "Merge Requests" }, { id: "pipelines", label: "Pipelines" }, { id: "issues", label: "Tickets" }]} />
+      <PageHeader
+        title={`Git & ${name}`}
+        icon={<GitBranch />}
+        description={connected ? `Projet hébergé sur ${name} · compte configuré` : `${name} non configuré : les fonctions Git locales restent disponibles.`}
+        actions={!connected && <Button variant="secondary" onClick={() => setPage("settings")}>Configurer {name}</Button>}
+      />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "repos", label: "Tous les dépôts" },
+          { id: "changes", label: "Projet actif" },
+          { id: "mrs", label: github ? "Pull Requests" : "Merge Requests" },
+          { id: "pipelines", label: github ? "Actions" : "Pipelines" },
+          { id: "issues", label: "Tickets" },
+        ]}
+      />
       <div className="p-6">
         {tab === "repos" && <Repos />}
         {tab === "changes" && (activeProject ? <Changes slug={activeProject} /> : <NoProject />)}
-        {tab === "mrs" && (hasGitlab ? <MergeRequests /> : <NoGitlab />)}
-        {tab === "pipelines" && (hasGitlab ? (activeProject ? <Pipelines slug={activeProject} /> : <NoProject />) : <NoGitlab />)}
-        {tab === "issues" && (hasGitlab ? <Issues /> : <NoGitlab />)}
+        {tab === "mrs" && (!connected ? <NoForge name={name} /> : github ? <GitHubPullRequests /> : <MergeRequests />)}
+        {tab === "pipelines" && (!connected ? <NoForge name={name} /> : !activeProject ? <NoProject /> : github ? <GitHubActions slug={activeProject} /> : <Pipelines slug={activeProject} />)}
+        {tab === "issues" && (!connected ? <NoForge name={name} /> : github ? <GitHubIssues /> : <Issues />)}
       </div>
     </div>
   );
 }
 
 const NoProject = () => <Card><Empty title="Aucun projet actif" description="Sélectionnez un projet dans la barre supérieure." /></Card>;
-function NoGitlab() {
+function NoForge({ name }: { name: string }) {
   const setPage = useApp((s) => s.setPage);
-  return <Card><Empty icon={<GitMerge />} title="GitLab n'est pas configuré" description="Ajoutez une instance (GitLab.com ou Self-Managed) et un Personal Access Token. Le token est stocké dans le Gestionnaire d'identifiants Windows." action={<Button onClick={() => setPage("settings")}>Ajouter un compte</Button>} /></Card>;
+  return <Card><Empty icon={<GitMerge />} title={`${name} n'est pas configuré`} description="Ajoutez un compte et un token dans les paramètres. Le token est stocké dans le Gestionnaire d'identifiants Windows." action={<Button onClick={() => setPage("settings")}>Ajouter un compte</Button>} /></Card>;
 }
 
 function Repos() {

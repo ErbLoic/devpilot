@@ -59,6 +59,7 @@ export function SettingsPage() {
         </Card>
 
         <GitLabAccounts />
+        <GitHubAccounts />
 
         <Card>
           <CardHeader title="IDE détectés" />
@@ -145,6 +146,60 @@ function GitLabAccounts() {
           <div className="flex items-end"><Button loading={busy} disabled={!token.trim()} onClick={add}>Ajouter</Button></div>
         </div>
         <p className="text-[11px] text-muted-foreground">Le token est vérifié auprès de l'instance puis stocké dans le Gestionnaire d'identifiants Windows ; il n'est jamais écrit dans un fichier ni dans les logs. La vérification TLS n'est jamais désactivée (les certificats d'entreprise du magasin Windows sont reconnus).</p>
+      </div>
+    </Card>
+  );
+}
+
+function GitHubAccounts() {
+  const qc = useQueryClient();
+  const { data, error, isFetching, refetch } = useQuery<{ url: string; username: string; is_default: boolean; token_stored: boolean; valid?: boolean | null; error?: string }[]>({ queryKey: ["github-accounts", "verify"], queryFn: () => call("github_accounts", { verify: true }) });
+  const [host, setHost] = useState("github.com");
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    setBusy(true);
+    try {
+      const u = await call<{ login: string }>("github_login", { host: host.trim(), token: token.trim(), makeDefault: false });
+      toast.success(`Connecté à GitHub en tant que ${u.login}`);
+      setToken("");
+      qc.invalidateQueries({ queryKey: ["github-accounts"] });
+      qc.invalidateQueries({ queryKey: ["forge"] });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader title="Comptes GitHub" icon={<KeyRound />} actions={<Button size="sm" variant="ghost" loading={isFetching} onClick={() => refetch()}>Vérifier</Button>} />
+      {error && <ErrorBox error={error} />}
+      <ul className="divide-y">
+        {data?.map((a) => (
+          <li key={a.url + a.username} className="flex items-center gap-2 px-4 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{a.username} {a.is_default && <Badge>défaut</Badge>}</div>
+              <div className="truncate text-[11px] text-muted-foreground">{a.url}</div>
+            </div>
+            {a.valid === true && <Badge tone="success">valide</Badge>}
+            {a.valid === false && <Badge tone="danger">{a.error ?? "invalide"}</Badge>}
+            {!a.token_stored && <Badge tone="danger">token absent</Badge>}
+            <Button size="icon" variant="ghost" title="Supprimer le compte et le token" onClick={async () => {
+              if (!(await confirmAction({ title: "Supprimer le compte", message: `Le token GitHub de ${a.username} sera effacé du Gestionnaire d'identifiants Windows.` }))) return;
+              await runAction(() => call("github_logout", { host: a.url, username: a.username }), { success: "Compte supprimé" });
+              refetch();
+            }}><Trash2 /></Button>
+          </li>
+        ))}
+      </ul>
+      <div className="space-y-2 border-t p-4">
+        <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+          <div><Label hint="github.com ou GitHub Enterprise">Hôte</Label><Input value={host} onChange={(e) => setHost(e.target.value)} /></div>
+          <div><Label hint="fine-grained conseillé">Token</Label><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></div>
+          <div className="flex items-end"><Button loading={busy} disabled={!token.trim()} onClick={add}>Ajouter</Button></div>
+        </div>
+        <p className="text-[11px] text-muted-foreground">Permissions conseillées (token fine-grained limité à vos dépôts) : Contents (lecture), Pull requests, Issues, Actions (lecture/écriture), Metadata. Le token est stocké dans le Gestionnaire d'identifiants Windows.</p>
       </div>
     </Card>
   );

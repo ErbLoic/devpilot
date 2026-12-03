@@ -3,6 +3,7 @@
 //! Toute la logique vient de `devpilot-engine` (partagé avec la GUI).
 
 mod commands;
+mod github;
 mod output;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -87,6 +88,9 @@ pub enum Cmd {
     /// GitLab (MR, pipelines, tickets).
     #[command(subcommand)]
     Gitlab(GitlabCmd),
+    /// GitHub (Pull Requests, Actions, tickets).
+    #[command(subcommand)]
+    Github(GithubCmd),
     /// Outils qualité (PHPStan, PHP-CS-Fixer en dry-run, ESLint…).
     #[command(subcommand)]
     Quality(QualityCmd),
@@ -577,6 +581,132 @@ pub enum CiCmd {
 }
 
 #[derive(Subcommand)]
+pub enum GithubCmd {
+    #[command(subcommand)]
+    Auth(GhAuthCmd),
+    #[command(subcommand)]
+    Pr(PrCmd),
+    #[command(subcommand)]
+    Runs(RunsCmd),
+    /// Logs d'un job GitHub Actions.
+    JobLogs { id: u64 },
+    #[command(subcommand)]
+    Issues(GhIssuesCmd),
+}
+
+#[derive(Subcommand)]
+pub enum GhAuthCmd {
+    /// Enregistrer un token (fine-grained ou classique), lu sur stdin ou saisi.
+    Login {
+        #[arg(long, default_value = "github.com")]
+        host: String,
+        #[arg(long)]
+        token_stdin: bool,
+        #[arg(long)]
+        default: bool,
+    },
+    Logout {
+        #[arg(long, default_value = "github.com")]
+        host: String,
+        #[arg(long)]
+        username: String,
+    },
+    Status {
+        #[arg(long)]
+        offline: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum PrCmd {
+    List {
+        #[arg(long)]
+        mine: bool,
+        #[arg(long)]
+        review: bool,
+        #[arg(long)]
+        assigned: bool,
+        #[arg(long, default_value = "open")]
+        state: String,
+    },
+    Show {
+        number: u64,
+    },
+    /// Créer une PR pour la branche courante.
+    Create {
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        body: Option<String>,
+        #[arg(long)]
+        issue: Option<u64>,
+        #[arg(long)]
+        draft: bool,
+    },
+    Approve {
+        number: u64,
+    },
+    Merge {
+        number: u64,
+        #[arg(long, default_value = "squash")]
+        method: String,
+    },
+    Comment {
+        number: u64,
+        body: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RunsCmd {
+    List {
+        #[arg(long)]
+        branch: Option<String>,
+    },
+    Show {
+        id: u64,
+    },
+    /// Suivre la dernière exécution de la branche courante jusqu'à sa fin.
+    Watch {
+        id: Option<u64>,
+    },
+    Rerun {
+        id: u64,
+        #[arg(long)]
+        failed: bool,
+    },
+    Cancel {
+        id: u64,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum GhIssuesCmd {
+    List {
+        #[arg(long)]
+        assigned_to_me: bool,
+        #[arg(long, default_value = "open")]
+        state: String,
+    },
+    Show {
+        number: u64,
+    },
+    Start {
+        number: u64,
+        #[arg(long, value_name = "TYPE")]
+        kind: Option<String>,
+    },
+    Create {
+        title: String,
+        #[arg(long)]
+        body: Option<String>,
+    },
+    Close {
+        number: u64,
+    },
+}
+
+#[derive(Subcommand)]
 pub enum QualityCmd {
     Run {
         #[arg(long, value_delimiter = ',')]
@@ -753,6 +883,9 @@ mod tests {
             "devpilot gitlab mr list --review",
             "devpilot gitlab jobs retry 456",
             "devpilot report daily",
+            "devpilot github pr list --review",
+            "devpilot github runs watch",
+            "devpilot github issues start 12 --kind fix",
         ] {
             Cli::try_parse_from(args.split_whitespace()).unwrap_or_else(|e| panic!("{args}: {e}"));
         }

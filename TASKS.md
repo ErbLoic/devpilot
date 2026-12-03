@@ -34,6 +34,17 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ System : ressources, ports Windows + WSL, processus protégés
 - 🟡 Intégration GitLab testée uniquement par tests unitaires (aucun token fourni)
 
+## GitHub (ajouté)
+- ✅ Client GitHub REST (github.com + Enterprise) : Pull Requests (revues demandées, les miennes, création, approbation, fusion confirmée), GitHub Actions (exécutions, jobs, étapes, logs, relance, annulation), tickets, Start Issue
+- ✅ Détection automatique de la forge du projet (remote `origin`) : la page Git bascule entre GitHub et GitLab
+- ✅ CLI `devpilot github …`, comptes dans les paramètres (token dans le Gestionnaire d'identifiants)
+- 🟡 Non testé contre l'API réelle : nécessite votre token (`devpilot github auth login`)
+
+## Validation sur un projet réel (hub-perso, Symfony 7.4 + Docker)
+- ✅ Détection (service `app`, MySQL, port 8080, transports Messenger lus depuis messenger.yaml, phpunit.dist.xml)
+- ✅ Start (Compose up, MySQL healthy, http://localhost:8080 → 200), Doctor 0 erreur, routes, migrations, PHP du conteneur, PHPUnit, Stop
+- ✅ Bug corrigé : Docker Desktop lancé par DevPilot bloquait la console (flux hérités)
+
 ## Restant
 - ⏳ Phase 3 : terminal intégré (xterm.js + ConPTY), diff côte à côte, notifications Windows natives pour les pipelines, Kanban
 - ⏳ Phase 4 : Database Manager, API Client, Dev Tools (pages affichées comme « prévues », sans fonction simulée)

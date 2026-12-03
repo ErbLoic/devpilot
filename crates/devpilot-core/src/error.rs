@@ -37,6 +37,8 @@ pub enum DevPilotError {
     Network(String),
     #[error("GitLab : {0}")]
     GitLab(String),
+    #[error("GitHub : {0}")]
+    GitHub(String),
     #[error("secret : {0}")]
     Secret(String),
     #[error(transparent)]
@@ -58,7 +60,7 @@ impl DevPilotError {
             DevPilotError::Timeout { .. } => 6,
             DevPilotError::Cancelled => 130,
             DevPilotError::Forbidden(_) | DevPilotError::ConfirmationRequired(_) => 7,
-            DevPilotError::Network(_) | DevPilotError::GitLab(_) => 8,
+            DevPilotError::Network(_) | DevPilotError::GitLab(_) | DevPilotError::GitHub(_) => 8,
             _ => 1,
         }
     }
@@ -81,6 +83,9 @@ impl DevPilotError {
                 "Relancez avec --yes pour confirmer explicitement."
             }
             DevPilotError::Secret(_) => "Vérifiez l'accès au Gestionnaire d'identifiants Windows.",
+            DevPilotError::GitHub(_) => {
+                "Vérifiez le token (`devpilot github auth status`) et ses permissions sur le dépôt."
+            }
             DevPilotError::GitLab(_) => {
                 "Vérifiez l'URL de l'instance, le token (`devpilot gitlab auth status`) et le VPN."
             }

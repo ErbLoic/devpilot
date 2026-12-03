@@ -37,6 +37,18 @@ Les commandes disponibles sont lues via `bin/console list`. Les commandes destru
 
 Les fusions, les relances de jobs de déploiement et les jobs manuels exigent une confirmation renforcée. GitLab applique ensuite ses propres règles (approbations, protections de branches).
 
+## GitHub
+`devpilot github auth login` (hôte `github.com` par défaut, ou GitHub Enterprise). Le token est lu sur stdin ou saisi, puis stocké dans le Gestionnaire d'identifiants Windows. Préférez un token fine-grained limité à vos dépôts, avec ces permissions : Contents (lecture), Pull requests, Issues, Actions, Metadata.
+
+La forge d'un projet est déduite de son remote `origin` : un dépôt `github.com` utilise GitHub, sinon GitLab.
+
+```powershell
+devpilot github pr list --review
+devpilot github pr create --draft
+devpilot github runs watch
+devpilot github issues start 12 --kind fix
+```
+
 ## Workflows
 Les workflows sont des fichiers `*.toml` dans le dossier `workflows` de la configuration :
 

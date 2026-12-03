@@ -7,6 +7,7 @@
 //!   Gestionnaire d'identifiants Windows, TLS toujours vérifié avec le magasin
 //!   de certificats système, proxy via `HTTPS_PROXY`).
 
+pub mod github;
 pub mod gitlab;
 pub mod local;
 pub mod remote;

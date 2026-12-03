@@ -883,6 +883,201 @@ async fn gitlab_ci_lint(s: State<'_, AppState>, slug: String) -> R<Value> {
     Ok(json!({ "content": content, "result": r }))
 }
 
+// ------------------------------------------------------------------- GitHub
+
+#[tauri::command]
+async fn project_forge(
+    s: State<'_, AppState>,
+    slug: String,
+) -> R<Option<devpilot_engine::github::Forge>> {
+    let en = eng(&s);
+    let cfg = en.project(&slug).map_err(e)?;
+    Ok(en.forge_of(&cfg).await)
+}
+
+#[tauri::command]
+async fn github_accounts(s: State<'_, AppState>, verify: bool) -> R<Value> {
+    j(eng(&s).github_status(verify).await.map_err(e)?)
+}
+
+#[tauri::command]
+async fn github_login(
+    s: State<'_, AppState>,
+    host: String,
+    token: String,
+    make_default: bool,
+) -> R<Value> {
+    j(eng(&s)
+        .github_login(&host, &token, make_default)
+        .await
+        .map_err(e)?)
+}
+
+#[tauri::command]
+async fn github_logout(s: State<'_, AppState>, host: String, username: String) -> R<()> {
+    eng(&s).github_logout(&host, &username).map_err(e)
+}
+
+async fn gh_repo(
+    en: &Engine,
+    slug: &Option<String>,
+) -> R<(devpilot_engine::git::github::GitHub, Option<String>)> {
+    match slug {
+        Some(sl) => {
+            let cfg = en.project(sl).map_err(e)?;
+            let (c, r) = en.github_repo_of(&cfg).await.map_err(e)?;
+            Ok((c, Some(r)))
+        }
+        None => Ok((en.github_client(None).map_err(e)?, None)),
+    }
+}
+
+#[tauri::command]
+async fn github_prs(
+    s: State<'_, AppState>,
+    slug: Option<String>,
+    scope: devpilot_engine::git::github::PrScope,
+    state: String,
+) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &slug).await?;
+    j(c.pull_requests(scope, &state, r.as_deref())
+        .await
+        .map_err(e)?)
+}
+
+#[tauri::command]
+async fn github_pr_action(
+    s: State<'_, AppState>,
+    slug: String,
+    number: u64,
+    action: String,
+    body: Option<String>,
+    method: Option<String>,
+    confirmed: bool,
+) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    let r = r.unwrap_or_default();
+    match action.as_str() {
+        "approve" => j(c.approve(&r, number).await.map_err(e)?),
+        "comment" => j(c
+            .comment(&r, number, body.as_deref().unwrap_or(""))
+            .await
+            .map_err(e)?),
+        "merge" => j(c
+            .merge(&r, number, method.as_deref().unwrap_or("squash"), confirmed)
+            .await
+            .map_err(e)?),
+        _ => Err(e(DevPilotError::Forbidden(action))),
+    }
+}
+
+#[tauri::command]
+async fn github_create_pr(
+    s: State<'_, AppState>,
+    slug: String,
+    title: Option<String>,
+    body: Option<String>,
+    issue: Option<u64>,
+    draft: bool,
+    confirmed: bool,
+) -> R<Value> {
+    j(eng(&s)
+        .create_pr_for_current_branch(&slug, title, body, issue, draft, confirmed)
+        .await
+        .map_err(e)?)
+}
+
+#[tauri::command]
+async fn github_runs(s: State<'_, AppState>, slug: String, branch: Option<String>) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    let runs = c
+        .workflow_runs(&r.unwrap_or_default(), branch.as_deref())
+        .await
+        .map_err(e)?;
+    j(runs
+        .into_iter()
+        .map(|x| {
+            let st = x.effective_status();
+            json!({ "run": x, "status": st })
+        })
+        .collect::<Vec<_>>())
+}
+
+#[tauri::command]
+async fn github_run_jobs(s: State<'_, AppState>, slug: String, id: u64) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    let jobs = c.run_jobs(&r.unwrap_or_default(), id).await.map_err(e)?;
+    j(jobs
+        .into_iter()
+        .map(|jb| {
+            let dep = jb.is_deployment();
+            json!({ "job": jb, "deployment": dep })
+        })
+        .collect::<Vec<_>>())
+}
+
+#[tauri::command]
+async fn github_job_log(s: State<'_, AppState>, slug: String, id: u64) -> R<String> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    Ok(devpilot_engine::security::redact(
+        &c.job_log(&r.unwrap_or_default(), id).await.map_err(e)?,
+    ))
+}
+
+#[tauri::command]
+async fn github_run_action(
+    s: State<'_, AppState>,
+    slug: String,
+    action: String,
+    id: u64,
+    confirmed: bool,
+) -> R<()> {
+    let (c, r) = gh_repo(eng(&s), &Some(slug)).await?;
+    let r = r.unwrap_or_default();
+    match action.as_str() {
+        "rerun" => c.rerun(&r, id, false, confirmed).await,
+        "rerun_failed" => c.rerun(&r, id, true, confirmed).await,
+        "cancel" => c.cancel_run(&r, id, confirmed).await,
+        _ => Err(DevPilotError::Forbidden(action)),
+    }
+    .map_err(e)
+}
+
+#[tauri::command]
+async fn github_issues(
+    s: State<'_, AppState>,
+    slug: Option<String>,
+    assigned_to_me: bool,
+    state: String,
+) -> R<Value> {
+    let (c, r) = gh_repo(eng(&s), &slug).await?;
+    let list = c
+        .issues(r.as_deref(), assigned_to_me, &state)
+        .await
+        .map_err(e)?;
+    j(list
+        .into_iter()
+        .map(|i| {
+            let repo = i.repository();
+            json!({ "issue": i, "repository": repo })
+        })
+        .collect::<Vec<_>>())
+}
+
+#[tauri::command]
+async fn github_start_issue(
+    s: State<'_, AppState>,
+    slug: String,
+    number: u64,
+    kind: Option<String>,
+    create: bool,
+) -> R<Value> {
+    j(eng(&s)
+        .start_github_issue(&slug, number, kind.as_deref(), create)
+        .await
+        .map_err(e)?)
+}
+
 // ---------------------------------------------------------- Workday / flows
 
 #[tauri::command]
@@ -1020,6 +1215,19 @@ async fn wsl_status() -> R<Value> {
 pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         cancel_task,
+        project_forge,
+        github_accounts,
+        github_login,
+        github_logout,
+        github_prs,
+        github_pr_action,
+        github_create_pr,
+        github_runs,
+        github_run_jobs,
+        github_job_log,
+        github_run_action,
+        github_issues,
+        github_start_issue,
         app_info,
         overview,
         get_setting,

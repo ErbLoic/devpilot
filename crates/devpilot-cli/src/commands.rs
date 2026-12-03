@@ -15,22 +15,22 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-struct Ctx<'a> {
-    e: Engine,
-    g: &'a Global,
-    out: Out,
-    cancel: CancellationToken,
+pub(crate) struct Ctx<'a> {
+    pub(crate) e: Engine,
+    pub(crate) g: &'a Global,
+    pub(crate) out: Out,
+    pub(crate) cancel: CancellationToken,
 }
 
 impl Ctx<'_> {
-    fn project(&self, explicit: Option<&String>) -> Result<ProjectConfig> {
+    pub(crate) fn project(&self, explicit: Option<&String>) -> Result<ProjectConfig> {
         self.e
             .resolve_project(explicit.or(self.g.project.as_ref()).map(|s| s.as_str()))
     }
 
     /// Exécute `f(confirmé)` ; si une confirmation est requise, la demande
     /// interactivement (ou échoue en mode non interactif sans --yes).
-    async fn confirmed<T, F, Fut>(&self, f: F) -> Result<T>
+    pub(crate) async fn confirmed<T, F, Fut>(&self, f: F) -> Result<T>
     where
         F: Fn(bool) -> Fut,
         Fut: Future<Output = Result<T>>,
@@ -108,6 +108,7 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         }
         Cmd::Git(g) => git(&ctx, g).await,
         Cmd::Gitlab(g) => gitlab(&ctx, g).await,
+        Cmd::Github(g) => crate::github::github(&ctx, g).await,
         Cmd::Quality(q) => quality(&ctx, q).await,
         Cmd::Test(TestCmd::Run) => {
             let cfg = ctx.project(None)?;
@@ -1937,7 +1938,7 @@ async fn print_pipeline(
     Ok(())
 }
 
-fn strip_ansi(s: &str) -> String {
+pub(crate) fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {

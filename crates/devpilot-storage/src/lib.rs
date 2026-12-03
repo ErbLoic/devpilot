@@ -90,6 +90,10 @@ const MIGRATIONS: &[&str] = &[
         fetched_at TEXT NOT NULL
     );
     "#,
+    // v2 : comptes GitHub dans la même table (colonne provider).
+    r#"
+    ALTER TABLE gitlab_accounts ADD COLUMN provider TEXT NOT NULL DEFAULT 'gitlab';
+    "#,
 ];
 
 fn db_err(e: rusqlite::Error) -> DevPilotError {
@@ -147,6 +151,7 @@ pub struct Notification {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitLabAccount {
     pub id: i64,
+    pub provider: String,
     pub url: String,
     pub username: String,
     pub is_default: bool,
@@ -597,39 +602,65 @@ impl Store {
         })
     }
 
-    // ------------------------------------------------------- comptes GitLab
+    // ------------------------------------------- comptes GitLab / GitHub
 
     pub fn add_gitlab_account(&self, url: &str, username: &str, make_default: bool) -> Result<()> {
+        self.add_forge_account("gitlab", url, username, make_default)
+    }
+
+    pub fn gitlab_accounts(&self) -> Result<Vec<GitLabAccount>> {
+        self.forge_accounts("gitlab")
+    }
+
+    pub fn remove_gitlab_account(&self, url: &str, username: &str) -> Result<()> {
+        self.remove_forge_account("gitlab", url, username)
+    }
+
+    /// Compte d'une forge (`gitlab` ou `github`). Aucun token n'est stocké ici.
+    pub fn add_forge_account(
+        &self,
+        provider: &str,
+        url: &str,
+        username: &str,
+        make_default: bool,
+    ) -> Result<()> {
         self.with(|c| {
             if make_default {
-                c.execute("UPDATE gitlab_accounts SET is_default = 0", [])?;
+                c.execute("UPDATE gitlab_accounts SET is_default = 0 WHERE provider = ?1", [provider])?;
             }
             c.execute(
-                "INSERT INTO gitlab_accounts (url, username, is_default) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(url, username) DO UPDATE SET is_default = ?3",
-                params![url, username, make_default],
+                "INSERT INTO gitlab_accounts (url, username, is_default, provider) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(url, username) DO UPDATE SET is_default = ?3, provider = ?4",
+                params![url, username, make_default, provider],
             )
         })?;
         Ok(())
     }
 
-    pub fn gitlab_accounts(&self) -> Result<Vec<GitLabAccount>> {
+    pub fn forge_accounts(&self, provider: &str) -> Result<Vec<GitLabAccount>> {
         self.with(|c| {
             let mut st = c.prepare(
-                "SELECT id, url, username, is_default FROM gitlab_accounts ORDER BY is_default DESC, id",
+                "SELECT id, url, username, is_default, provider FROM gitlab_accounts
+                 WHERE provider = ?1 ORDER BY is_default DESC, id",
             )?;
-            let it = st.query_map([], |r| {
-                Ok(GitLabAccount { id: r.get(0)?, url: r.get(1)?, username: r.get(2)?, is_default: r.get(3)? })
+            let it = st.query_map([provider], |r| {
+                Ok(GitLabAccount {
+                    id: r.get(0)?,
+                    url: r.get(1)?,
+                    username: r.get(2)?,
+                    is_default: r.get(3)?,
+                    provider: r.get(4)?,
+                })
             })?;
             it.collect()
         })
     }
 
-    pub fn remove_gitlab_account(&self, url: &str, username: &str) -> Result<()> {
+    pub fn remove_forge_account(&self, provider: &str, url: &str, username: &str) -> Result<()> {
         self.with(|c| {
             c.execute(
-                "DELETE FROM gitlab_accounts WHERE url = ?1 AND username = ?2",
-                params![url, username],
+                "DELETE FROM gitlab_accounts WHERE provider = ?1 AND url = ?2 AND username = ?3",
+                params![provider, url, username],
             )
         })?;
         Ok(())
