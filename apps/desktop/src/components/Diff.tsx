@@ -9,7 +9,7 @@ interface Row {
 }
 
 /** Transforme un patch unifié en lignes côte à côte. */
-function toSideBySide(patch: string): Row[] {
+export function toSideBySide(patch: string): Row[] {
   const rows: Row[] = [];
   let l = 0;
   let r = 0;
