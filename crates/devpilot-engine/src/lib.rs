@@ -11,6 +11,7 @@ pub mod github;
 pub mod gitlab;
 pub mod ide;
 pub mod lifecycle;
+pub mod notify;
 pub mod projects;
 pub mod report;
 pub mod status;

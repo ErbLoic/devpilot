@@ -486,6 +486,25 @@ impl GitHub {
         .await
     }
 
+    /// Recherche brute (`/search/issues`) : renvoie `(dépôt, numéro, titre)`.
+    pub async fn search(&self, q: &str) -> Result<Vec<(String, u64, String)>> {
+        let res: Value = self
+            .get(
+                "/search/issues",
+                &[("q", q.to_string()), ("per_page", "50".into())],
+            )
+            .await?;
+        Ok(res["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|it| {
+                let i: Issue = serde_json::from_value(it.clone()).ok()?;
+                Some((i.repository().unwrap_or_default(), i.number, i.title))
+            })
+            .collect())
+    }
+
     // ------------------------------------------------------------- Actions
 
     pub async fn workflow_runs(

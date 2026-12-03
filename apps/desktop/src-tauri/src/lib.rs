@@ -43,6 +43,7 @@ pub fn run() {
     });
     let engine = Engine::open(sink.clone()).expect("initialisation du stockage DevPilot");
 
+    let engine_for_watch = engine.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .manage(AppState {
@@ -51,6 +52,7 @@ pub fn run() {
         .setup(move |app| {
             let _ = sink.app.set(app.handle().clone());
             build_tray(app.handle())?;
+            spawn_forge_watcher(app.handle().clone(), engine_for_watch.clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -140,4 +142,49 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// Vérifie périodiquement GitHub/GitLab (si des comptes existent) et affiche les
+/// nouveautés en notifications Windows. Aucun appel réseau sans compte configuré.
+fn spawn_forge_watcher(app: AppHandle, engine: Engine) {
+    use tauri_plugin_notification::NotificationExt;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        loop {
+            let settings = engine.forge_notif_settings().unwrap_or_default();
+            let has_accounts = engine
+                .store()
+                .forge_accounts("github")
+                .map(|a| !a.is_empty())
+                .unwrap_or(false)
+                || engine
+                    .store()
+                    .gitlab_accounts()
+                    .map(|a| !a.is_empty())
+                    .unwrap_or(false);
+            if settings.enabled && has_accounts {
+                match engine.poll_forges().await {
+                    Ok(news) if !news.is_empty() => {
+                        if settings.windows_toasts {
+                            for n in news.iter().take(5) {
+                                let _ = app
+                                    .notification()
+                                    .builder()
+                                    .title(&n.title)
+                                    .body(&n.body)
+                                    .show();
+                            }
+                        }
+                        let _ = app.emit("devpilot://notifications", news.len());
+                    }
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(error = %e, "vérification GitHub/GitLab impossible"),
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(
+                settings.interval_minutes.max(2) * 60,
+            ))
+            .await;
+        }
+    });
 }

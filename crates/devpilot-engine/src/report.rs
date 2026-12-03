@@ -20,6 +20,10 @@ pub struct DailyReport {
     pub notes: Vec<String>,
     pub gitlab: Option<GitLabActivity>,
     pub gitlab_error: Option<String>,
+    #[serde(default)]
+    pub github: Option<GitLabActivity>,
+    #[serde(default)]
+    pub github_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -109,7 +113,39 @@ impl Engine {
                 Err(e) => r.gitlab_error = Some(e.to_string()),
             }
         }
+        if !self.store().forge_accounts("github")?.is_empty() {
+            match self.github_activity(since).await {
+                Ok(a) => r.github = Some(a),
+                Err(e) => r.github_error = Some(e.to_string()),
+            }
+        }
         Ok(r)
+    }
+
+    async fn github_activity(&self, since: DateTime<Utc>) -> Result<GitLabActivity> {
+        let c = self.github_client(None)?;
+        let d = since.with_timezone(&Local).format("%Y-%m-%d").to_string();
+        let fmt = |v: Vec<(String, u64, String)>| {
+            v.into_iter()
+                .map(|(r, n, t)| format!("{t} ({r}#{n})"))
+                .collect::<Vec<_>>()
+        };
+        let opened = fmt(c.search(&format!("is:pr author:@me created:>={d}")).await?);
+        let merged = fmt(c.search(&format!("is:pr author:@me merged:>={d}")).await?);
+        let reviewed = fmt(c
+            .search(&format!("is:pr reviewed-by:@me -author:@me updated:>={d}"))
+            .await?);
+        let closed = fmt(c
+            .search(&format!("is:issue assignee:@me closed:>={d}"))
+            .await?);
+        Ok(GitLabActivity {
+            merge_requests_opened: opened,
+            merge_requests_merged: merged,
+            merge_requests_reviewed: reviewed,
+            issues_closed: closed,
+            comments: 0,
+            pushes: 0,
+        })
     }
 
     async fn gitlab_activity(&self, since: DateTime<Utc>) -> Result<GitLabActivity> {
@@ -183,6 +219,36 @@ impl DailyReport {
                 any = true;
             }
         }
+        if let Some(g) = &self.github {
+            for t in &g.merge_requests_opened {
+                s.push_str(&format!(
+                    "- PR ouverte : {t}
+"
+                ));
+                any = true;
+            }
+            for t in &g.merge_requests_merged {
+                s.push_str(&format!(
+                    "- PR fusionnée : {t}
+"
+                ));
+                any = true;
+            }
+            for t in &g.merge_requests_reviewed {
+                s.push_str(&format!(
+                    "- PR relue : {t}
+"
+                ));
+                any = true;
+            }
+            for t in &g.issues_closed {
+                s.push_str(&format!(
+                    "- Ticket fermé : {t}
+"
+                ));
+                any = true;
+            }
+        }
         for n in &self.notes {
             s.push_str(&format!("- {n}\n"));
             any = true;
@@ -195,6 +261,13 @@ impl DailyReport {
             "_{} commande(s) exécutée(s) dont {} en échec, {} exécution(s) de tests._\n",
             self.commands, self.failed_commands, self.tests_runs
         ));
+        if let Some(e) = &self.github_error {
+            s.push_str(&format!(
+                "
+> GitHub indisponible : {e}
+"
+            ));
+        }
         if let Some(e) = &self.gitlab_error {
             s.push_str(&format!("\n> GitLab indisponible : {e}\n"));
         }

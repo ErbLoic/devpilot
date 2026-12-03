@@ -123,6 +123,9 @@ pub enum Cmd {
         unread: bool,
         #[arg(long)]
         mark_read: bool,
+        /// Vérifier maintenant GitHub/GitLab (revues, tickets, pipelines).
+        #[arg(long)]
+        poll: bool,
     },
     /// Ajouter une note au rapport du jour.
     Note { text: Vec<String> },

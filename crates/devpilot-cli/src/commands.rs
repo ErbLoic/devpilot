@@ -191,7 +191,18 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
             }
             Ok(0)
         }
-        Cmd::Notifications { unread, mark_read } => {
+        Cmd::Notifications {
+            unread,
+            mark_read,
+            poll,
+        } => {
+            if *poll {
+                let news = ctx.e.poll_forges().await?;
+                out.info(&format!(
+                    "{} nouvelle(s) notification(s) GitHub/GitLab.",
+                    news.len()
+                ));
+            }
             if *mark_read {
                 ctx.e.store().mark_notifications_read(None)?;
             }

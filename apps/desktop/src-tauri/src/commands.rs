@@ -883,6 +883,26 @@ async fn gitlab_ci_lint(s: State<'_, AppState>, slug: String) -> R<Value> {
     Ok(json!({ "content": content, "result": r }))
 }
 
+// ------------------------------------------------------------ notifications forges
+
+#[tauri::command]
+async fn forge_notif_settings(s: State<'_, AppState>) -> R<Value> {
+    j(eng(&s).forge_notif_settings().map_err(e)?)
+}
+
+#[tauri::command]
+async fn save_forge_notif_settings(
+    s: State<'_, AppState>,
+    settings: devpilot_engine::notify::ForgeNotifSettings,
+) -> R<()> {
+    eng(&s).save_forge_notif_settings(&settings).map_err(e)
+}
+
+#[tauri::command]
+async fn poll_forges(s: State<'_, AppState>) -> R<Value> {
+    j(eng(&s).poll_forges().await.map_err(e)?)
+}
+
 // ------------------------------------------------------------------- GitHub
 
 #[tauri::command]
@@ -1215,6 +1235,9 @@ async fn wsl_status() -> R<Value> {
 pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         cancel_task,
+        forge_notif_settings,
+        save_forge_notif_settings,
+        poll_forges,
         project_forge,
         github_accounts,
         github_login,
