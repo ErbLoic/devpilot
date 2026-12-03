@@ -1,0 +1,13 @@
+[package]
+name = "devpilot-security"
+description = "Secrets (Gestionnaire d'identifiants Windows), masquage et politiques de confirmation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+devpilot-core.workspace = true
+keyring.workspace = true
+regex.workspace = true
+serde.workspace = true
