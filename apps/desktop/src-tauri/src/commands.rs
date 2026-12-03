@@ -92,6 +92,8 @@ async fn set_setting(s: State<'_, AppState>, key: String, value: Value) -> R<()>
         "refresh_interval",
         "gitlab_refresh",
         "notifications",
+        "snippets",
+        "api_collections",
     ];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(e(DevPilotError::Forbidden(format!(
