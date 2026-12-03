@@ -8,7 +8,7 @@ use devpilot_core::{DevPilotError, Result};
 use devpilot_git::github::{GitHub, PullRequest, User};
 use devpilot_git::{branch_name, parse_remote};
 use devpilot_security::SecretStore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 fn host_of(url: &str) -> String {
     url.trim_start_matches("https://")
@@ -22,7 +22,7 @@ fn key(host: &str, user: &str) -> String {
 }
 
 /// Forge hébergeant le dépôt d'un projet.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Forge {
     GitHub,

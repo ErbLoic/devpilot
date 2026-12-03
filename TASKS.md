@@ -40,6 +40,18 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ CLI `devpilot github …`, comptes dans les paramètres (token dans le Gestionnaire d'identifiants)
 - 🟡 Non testé contre l'API réelle : nécessite votre token (`devpilot github auth login`)
 
+## GitHub / GitLab — compléments
+- ✅ Notifications en arrière-plan (revues demandées, tickets assignés, pipelines/Actions de la branche courante), dédupliquées, notifications Windows, intervalle ≥ 2 min, réglables
+- ✅ Rapport quotidien enrichi avec GitHub (PR ouvertes/fusionnées/relues, tickets fermés) — testé sur le compte réel
+- ✅ Détail PR/MR : fichiers, diff unifié ou côte à côte, discussions (résolues/non résolues), approbations, commentaire, fusion confirmée
+- ✅ Vue CI en lecture seule : stages, jobs, `needs`, includes, variables référencées (noms), GitLab CI Lint ; workflows GitHub Actions
+- ✅ Container Registry GitLab (images, tags, commande `docker pull` à copier) — CLI `devpilot gitlab registry`
+- ✅ Kanban des tickets par labels (labels « scoped » GitLab privilégiés), lecture seule
+- ✅ CLI `devpilot ci [--lint]`, `devpilot notifications --poll`
+- 🟡 Fermeture de ticket GitHub refusée (403) avec le token actuel — à revérifier après régénération du token
+- ⏳ Registry GitHub (Packages) : nécessite un token classique `read:packages`, non pris en charge
+- ⏳ Déplacement des cartes Kanban (modification des labels) : volontairement non implémenté
+
 ## Validation sur un projet réel (hub-perso, Symfony 7.4 + Docker)
 - ✅ Détection (service `app`, MySQL, port 8080, transports Messenger lus depuis messenger.yaml, phpunit.dist.xml)
 - ✅ Start (Compose up, MySQL healthy, http://localhost:8080 → 200), Doctor 0 erreur, routes, migrations, PHP du conteneur, PHPUnit, Stop

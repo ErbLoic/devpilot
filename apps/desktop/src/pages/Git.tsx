@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
 import { DiffView as SharedDiff } from "@/components/Diff";
 import { ReviewDetail } from "@/components/ReviewDetail";
+import { CiView, RegistryView } from "./CiViews";
+import { Kanban } from "./Kanban";
 import { GitHubActions, GitHubIssues, GitHubPullRequests } from "./GitHubViews";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
@@ -15,7 +17,7 @@ import { relativeTime } from "@/lib/utils";
 
 const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*[A-Za-z]", "g");
 
-type Tab = "repos" | "changes" | "mrs" | "pipelines" | "issues";
+type Tab = "repos" | "changes" | "mrs" | "pipelines" | "issues" | "ci" | "registry" | "kanban";
 
 export function GitPage() {
   const [tab, setTab] = useState<Tab>("repos");
@@ -46,6 +48,9 @@ export function GitPage() {
           { id: "mrs", label: github ? "Pull Requests" : "Merge Requests" },
           { id: "pipelines", label: github ? "Actions" : "Pipelines" },
           { id: "issues", label: "Tickets" },
+          { id: "kanban", label: "Kanban" },
+          { id: "ci", label: "CI" },
+          ...(!github ? [{ id: "registry" as const, label: "Registry" }] : []),
         ]}
       />
       <div className="p-6">
@@ -54,6 +59,9 @@ export function GitPage() {
         {tab === "mrs" && (!connected ? <NoForge name={name} /> : github ? <GitHubPullRequests /> : <MergeRequests />)}
         {tab === "pipelines" && (!connected ? <NoForge name={name} /> : !activeProject ? <NoProject /> : github ? <GitHubActions slug={activeProject} /> : <Pipelines slug={activeProject} />)}
         {tab === "issues" && (!connected ? <NoForge name={name} /> : github ? <GitHubIssues /> : <Issues />)}
+        {tab === "kanban" && (!connected ? <NoForge name={name} /> : !activeProject ? <NoProject /> : <Kanban slug={activeProject} forge={github ? "github" : "gitlab"} />)}
+        {tab === "ci" && (activeProject ? <CiView slug={activeProject} /> : <NoProject />)}
+        {tab === "registry" && (!connected ? <NoForge name={name} /> : activeProject ? <RegistryView slug={activeProject} /> : <NoProject />)}
       </div>
     </div>
   );

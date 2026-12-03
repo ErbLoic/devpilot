@@ -91,6 +91,12 @@ pub enum Cmd {
     /// GitHub (Pull Requests, Actions, tickets).
     #[command(subcommand)]
     Github(GithubCmd),
+    /// Configuration CI du projet (GitLab CI ou GitHub Actions), lecture seule.
+    Ci {
+        /// Valider via GitLab CI Lint (si compte GitLab).
+        #[arg(long)]
+        lint: bool,
+    },
     /// Outils qualité (PHPStan, PHP-CS-Fixer en dry-run, ESLint…).
     #[command(subcommand)]
     Quality(QualityCmd),
@@ -438,6 +444,8 @@ pub enum GitlabCmd {
     Jobs(JobsCmd),
     #[command(subcommand)]
     Ci(CiCmd),
+    /// Container Registry du projet.
+    Registry,
 }
 
 #[derive(Subcommand)]

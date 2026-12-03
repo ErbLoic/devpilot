@@ -904,6 +904,25 @@ async fn poll_forges(s: State<'_, AppState>) -> R<Value> {
     j(eng(&s).poll_forges().await.map_err(e)?)
 }
 
+#[tauri::command]
+async fn ci_overview(s: State<'_, AppState>, slug: String, lint: bool) -> R<Value> {
+    j(eng(&s).ci_overview(&slug, lint).await.map_err(e)?)
+}
+
+#[tauri::command]
+async fn gitlab_registry(s: State<'_, AppState>, slug: String) -> R<Value> {
+    let (c, p) = gl_project(eng(&s), &Some(slug)).await?;
+    let p = p.unwrap_or_default();
+    let repos = c.registry_repositories(&p).await.map_err(e)?;
+    let mut out = Vec::new();
+    for r in repos.into_iter().take(20) {
+        let id = r["id"].as_u64().unwrap_or(0);
+        let tags = c.registry_tags(&p, id).await.unwrap_or_default();
+        out.push(json!({ "repository": r, "tags": tags }));
+    }
+    Ok(Value::Array(out))
+}
+
 // ------------------------------------------------------------------- GitHub
 
 #[tauri::command]
@@ -1253,6 +1272,8 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         cancel_task,
         forge_notif_settings,
         github_pr_detail,
+        ci_overview,
+        gitlab_registry,
         save_forge_notif_settings,
         poll_forges,
         project_forge,

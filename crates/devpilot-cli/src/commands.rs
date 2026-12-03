@@ -109,6 +109,80 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         Cmd::Git(g) => git(&ctx, g).await,
         Cmd::Gitlab(g) => gitlab(&ctx, g).await,
         Cmd::Github(g) => crate::github::github(&ctx, g).await,
+        Cmd::Ci { lint } => {
+            let cfg = ctx.project(None)?;
+            let ov = ctx.e.ci_overview(cfg.slug(), *lint).await?;
+            out.result(&ov, || {
+                let mut s = String::new();
+                if !ov.triggers.is_empty() {
+                    s.push_str(&format!(
+                        "Déclencheurs : {}
+",
+                        ov.triggers.join(", ")
+                    ));
+                }
+                if !ov.includes.is_empty() {
+                    s.push_str(&format!(
+                        "Includes : {}
+",
+                        ov.includes.join(", ")
+                    ));
+                }
+                for st in &ov.stages {
+                    s.push_str(&format!(
+                        "
+{}
+",
+                        out.bold(st)
+                    ));
+                    for j in ov.jobs.iter().filter(|j| &j.stage == st) {
+                        s.push_str(&format!(
+                            "  • {}{}{}
+",
+                            j.name,
+                            if j.needs.is_empty() {
+                                String::new()
+                            } else {
+                                out.dim(&format!(" ← {}", j.needs.join(", ")))
+                            },
+                            j.when
+                                .as_ref()
+                                .map(|w| out.warn(&format!(" [{w}]")))
+                                .unwrap_or_default()
+                        ));
+                    }
+                }
+                if !ov.variables.is_empty() {
+                    s.push_str(&format!(
+                        "
+Variables référencées : {}
+",
+                        ov.variables.join(", ")
+                    ));
+                }
+                if let Some(l) = &ov.lint {
+                    s.push_str(&format!(
+                        "
+CI Lint : {}
+",
+                        if l["valid"].as_bool() == Some(true) {
+                            out.ok("valide")
+                        } else {
+                            out.err("invalide")
+                        }
+                    ));
+                }
+                if let Some(e) = &ov.lint_error {
+                    s.push_str(&format!(
+                        "
+CI Lint indisponible : {e}
+"
+                    ));
+                }
+                s
+            });
+            Ok(0)
+        }
         Cmd::Quality(q) => quality(&ctx, q).await,
         Cmd::Test(TestCmd::Run) => {
             let cfg = ctx.project(None)?;
@@ -1867,6 +1941,32 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                     out.info(&format!("Job lancé : #{} {}", job.id, job.name));
                 }
             }
+            Ok(0)
+        }
+        GitlabCmd::Registry => {
+            let (c, p) = project().await?;
+            let repos = c.registry_repositories(&p).await?;
+            out.result(&repos, || {
+                table(
+                    &["id", "image", "tags", "créé"],
+                    repos
+                        .iter()
+                        .map(|r| {
+                            vec![
+                                r["id"].to_string(),
+                                r["location"].as_str().unwrap_or_default().to_string(),
+                                r["tags_count"].to_string(),
+                                r["created_at"]
+                                    .as_str()
+                                    .unwrap_or_default()
+                                    .chars()
+                                    .take(10)
+                                    .collect(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         GitlabCmd::Ci(CiCmd::Lint) => {

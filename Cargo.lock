@@ -931,6 +931,7 @@ dependencies = [
  "devpilot-symfony",
  "devpilot-workflow",
  "futures",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
