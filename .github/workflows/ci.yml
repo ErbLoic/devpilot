@@ -18,3 +18,24 @@ jobs:
       - run: cargo test --workspace
       - run: npm audit --omit=dev --audit-level=high
         working-directory: apps/desktop
+
+  e2e:
+    runs-on: windows-latest
+    needs: windows
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: tauri-driver et msedgedriver (version de WebView2)
+        shell: pwsh
+        run: |
+          cargo install tauri-driver --locked
+          $v = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive edgedriver.zip -DestinationPath "$env:RUNNER_TEMP\edgedriver"
+          "MSEDGEDRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" >> $env:GITHUB_ENV
+      - run: npm run e2e:build && npm run e2e
+        working-directory: apps/desktop

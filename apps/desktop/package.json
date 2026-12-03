@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:build": "tauri build --debug --no-bundle && cargo build -p devpilot-cli",
+    "e2e": "node --test --test-concurrency=1 e2e/devpilot.e2e.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",

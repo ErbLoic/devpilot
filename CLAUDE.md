@@ -18,6 +18,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cd apps/desktop; npm test; npm run typecheck
 cd apps/desktop; npx tauri dev        # GUI (définir DEVPILOT_HOME vers un dossier de test)
+cd apps/desktop; npm run e2e:build; npm run e2e   # E2E GUI (tauri-driver + msedgedriver = version WebView2, DevPilot fermé)
 ```
 Test SQL Server réel (ignoré par défaut) : `$env:DEVPILOT_MSSQL_TEST="host:port:pw"; cargo test -p devpilot-engine mssql_live -- --ignored`.
 
