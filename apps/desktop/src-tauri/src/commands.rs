@@ -930,6 +930,56 @@ async fn gitlab_registry(s: State<'_, AppState>, slug: String) -> R<Value> {
     Ok(Value::Array(out))
 }
 
+// --------------------------------------------------------------- API Client
+
+/// Envoi d'une requête HTTP (toujours à l'initiative de l'utilisateur).
+#[tauri::command]
+async fn http_send(
+    s: State<'_, AppState>,
+    request: devpilot_engine::http::HttpRequest,
+) -> R<Value> {
+    let r = devpilot_engine::http::send(&request).await.map_err(e)?;
+    let line = format!("{} {}", request.method.to_ascii_uppercase(), request.url);
+    let _ = eng(&s).store().record_command(
+        &devpilot_engine::core::new_run_id(),
+        None,
+        &line,
+        "API Client",
+        Some(if r.status < 400 {
+            0
+        } else {
+            i32::from(r.status)
+        }),
+        r.duration_ms,
+    );
+    j(r)
+}
+
+fn api_secret_key(name: &str) -> R<String> {
+    if name.is_empty() || name.len() > 200 || name.chars().any(|c| c.is_control()) {
+        return Err(e(DevPilotError::InvalidConfig(
+            "nom de secret invalide".into(),
+        )));
+    }
+    Ok(format!("api:{name}"))
+}
+
+/// Variables secrètes de l'API Client : Gestionnaire d'identifiants Windows.
+#[tauri::command]
+async fn api_secret_set(name: String, value: Option<String>) -> R<()> {
+    let k = api_secret_key(&name)?;
+    match value {
+        Some(v) if !v.is_empty() => devpilot_engine::security::SecretStore::set(&k, &v),
+        _ => devpilot_engine::security::SecretStore::delete(&k),
+    }
+    .map_err(e)
+}
+
+#[tauri::command]
+async fn api_secret_get(name: String) -> R<Option<String>> {
+    devpilot_engine::security::SecretStore::get(&api_secret_key(&name)?).map_err(e)
+}
+
 // ------------------------------------------------------------------- GitHub
 
 #[tauri::command]
@@ -1279,6 +1329,9 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         cancel_task,
         forge_notif_settings,
         github_pr_detail,
+        http_send,
+        api_secret_set,
+        api_secret_get,
         ci_overview,
         gitlab_registry,
         save_forge_notif_settings,

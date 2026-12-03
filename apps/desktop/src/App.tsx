@@ -9,6 +9,7 @@ import { ConfirmHost } from "./lib/actions";
 import { call, errorMessage, inTauri } from "./lib/api";
 import { useApp, type Page } from "./lib/store";
 import type { DevEvent } from "./lib/types";
+import { ApiClientPage } from "./pages/ApiClient";
 import { DevToolsPage } from "./pages/DevTools";
 import { DockerPage } from "./pages/Docker";
 import { GitPage } from "./pages/Git";
@@ -128,7 +129,7 @@ export default function App() {
             {page === "system" && <SystemPage />}
             {page === "settings" && <SettingsPage />}
             {page === "databases" && <PlannedPage page="databases" />}
-            {page === "api" && <PlannedPage page="api" />}
+            {page === "api" && <ApiClientPage />}
             {page === "terminal" && <PlannedPage page="terminal" />}
             {page === "devtools" && <DevToolsPage />}
           </div>

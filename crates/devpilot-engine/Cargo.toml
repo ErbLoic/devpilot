@@ -26,6 +26,8 @@ chrono.workspace = true
 tracing.workspace = true
 which.workspace = true
 regex.workspace = true
+reqwest.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -10,6 +10,7 @@ pub mod doctor;
 pub mod extras;
 pub mod github;
 pub mod gitlab;
+pub mod http;
 pub mod ide;
 pub mod lifecycle;
 pub mod notify;
