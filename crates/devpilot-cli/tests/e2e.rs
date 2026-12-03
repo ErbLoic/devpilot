@@ -13,7 +13,10 @@ struct Env {
 
 impl Env {
     fn new() -> Self {
-        Self { home: tempfile::tempdir().unwrap(), work: tempfile::tempdir().unwrap() }
+        Self {
+            home: tempfile::tempdir().unwrap(),
+            work: tempfile::tempdir().unwrap(),
+        }
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -35,16 +38,27 @@ impl Env {
         // Résultat sur stdout ; erreur structurée sur stderr.
         let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
         if text.trim().is_empty() {
-            text = String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.starts_with('{')).collect();
+            text = String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .filter(|l| l.starts_with('{'))
+                .collect();
         }
-        let v = if text.trim().is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or_else(|e| panic!("JSON invalide ({e}) : {text}")) };
+        let v = if text.trim().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("JSON invalide ({e}) : {text}"))
+        };
         (o.status.code().unwrap_or(-1), v)
     }
 
     fn symfony_project(&self, name: &str) -> String {
         let p = self.work.path().join(name);
         std::fs::create_dir_all(p.join("bin")).unwrap();
-        std::fs::write(p.join("composer.json"), r#"{"require":{"symfony/framework-bundle":"^7.0"}}"#).unwrap();
+        std::fs::write(
+            p.join("composer.json"),
+            r#"{"require":{"symfony/framework-bundle":"^7.0"}}"#,
+        )
+        .unwrap();
         std::fs::write(p.join("bin/console"), "").unwrap();
         p.to_string_lossy().into_owned()
     }
@@ -109,7 +123,10 @@ fn unknown_project_has_dedicated_exit_code() {
     let e = Env::new();
     let (code, v) = e.json(&["project", "info", "inexistant"]);
     assert_eq!(code, 3);
-    assert!(v["error"]["message"].as_str().unwrap().contains("inexistant"));
+    assert!(v["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("inexistant"));
 }
 
 #[test]
@@ -117,16 +134,55 @@ fn sqlite_database_workflow() {
     let e = Env::new();
     let db = path(&e.work.path().join("app.db"));
     rusqlite::Connection::open(&db).unwrap(); // fichier vide existant
-    let (code, _) = e.json(&["db", "add", "--name", "app", "--kind", "sqlite", "--path", &db, "--writable"]);
+    let (code, _) = e.json(&[
+        "db",
+        "add",
+        "--name",
+        "app",
+        "--kind",
+        "sqlite",
+        "--path",
+        &db,
+        "--writable",
+    ]);
     assert_eq!(code, 0);
 
     // Écriture : confirmation obligatoire.
-    let (code, _) = e.json(&["db", "query", "app", "CREATE TABLE t(id INTEGER PRIMARY KEY, nom TEXT)"]);
+    let (code, _) = e.json(&[
+        "db",
+        "query",
+        "app",
+        "CREATE TABLE t(id INTEGER PRIMARY KEY, nom TEXT)",
+    ]);
     assert_eq!(code, 7);
-    assert_eq!(std::fs::metadata(&db).unwrap().len(), 0, "rien n'a été écrit");
+    assert_eq!(
+        std::fs::metadata(&db).unwrap().len(),
+        0,
+        "rien n'a été écrit"
+    );
 
-    assert_eq!(e.json(&["-y", "db", "query", "app", "CREATE TABLE t(id INTEGER PRIMARY KEY, nom TEXT)"]).0, 0);
-    assert_eq!(e.json(&["-y", "db", "query", "app", "INSERT INTO t(nom) VALUES ('Zoé'), ('Léo')"]).0, 0);
+    assert_eq!(
+        e.json(&[
+            "-y",
+            "db",
+            "query",
+            "app",
+            "CREATE TABLE t(id INTEGER PRIMARY KEY, nom TEXT)"
+        ])
+        .0,
+        0
+    );
+    assert_eq!(
+        e.json(&[
+            "-y",
+            "db",
+            "query",
+            "app",
+            "INSERT INTO t(nom) VALUES ('Zoé'), ('Léo')"
+        ])
+        .0,
+        0
+    );
 
     // Lecture : sans confirmation.
     let (code, v) = e.json(&["db", "query", "app", "SELECT nom FROM t ORDER BY id"]);
@@ -144,10 +200,15 @@ fn read_only_connection_refuses_writes_even_with_yes() {
     let e = Env::new();
     let db = path(&e.work.path().join("ro.db"));
     rusqlite_create(&db);
-    e.json(&["db", "add", "--name", "ro", "--kind", "sqlite", "--path", &db]);
+    e.json(&[
+        "db", "add", "--name", "ro", "--kind", "sqlite", "--path", &db,
+    ]);
     let (code, v) = e.json(&["-y", "db", "query", "ro", "DELETE FROM t"]);
     assert_eq!(code, 7, "{v}");
-    assert!(v["error"]["message"].as_str().unwrap().contains("lecture seule"));
+    assert!(v["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("lecture seule"));
     let (code, v) = e.json(&["db", "query", "ro", "SELECT count(*) AS n FROM t"]);
     assert_eq!(code, 0, "{v}");
     assert_eq!(v["rows"][0][0], 1);
@@ -155,7 +216,10 @@ fn read_only_connection_refuses_writes_even_with_yes() {
 
 /// Base SQLite d'une ligne, créée hors DevPilot.
 fn rusqlite_create(db: &str) {
-    rusqlite::Connection::open(db).unwrap().execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1)").unwrap();
+    rusqlite::Connection::open(db)
+        .unwrap()
+        .execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES (1)")
+        .unwrap();
 }
 
 #[test]
@@ -163,10 +227,23 @@ fn multiple_statements_are_refused() {
     let e = Env::new();
     let db = path(&e.work.path().join("m.db"));
     rusqlite_create(&db);
-    e.json(&["db", "add", "--name", "m", "--kind", "sqlite", "--path", &db, "--writable"]);
+    e.json(&[
+        "db",
+        "add",
+        "--name",
+        "m",
+        "--kind",
+        "sqlite",
+        "--path",
+        &db,
+        "--writable",
+    ]);
     let (code, v) = e.json(&["-y", "db", "query", "m", "SELECT 1; DROP TABLE t"]);
     assert_ne!(code, 0, "{v}");
-    assert!(v["error"]["message"].as_str().unwrap().contains("une seule instruction"));
+    assert!(v["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("une seule instruction"));
 }
 
 #[test]
@@ -178,7 +255,10 @@ fn backup_never_overwrites() {
     assert_eq!(code, 0, "{v}");
     assert!(std::fs::metadata(&dest).unwrap().len() > 0);
     // La sauvegarde est une base SQLite lisible.
-    rusqlite::Connection::open(&dest).unwrap().query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap();
+    rusqlite::Connection::open(&dest)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+        .unwrap();
     let (code, v) = e.json(&["backup", &dest]);
     assert_ne!(code, 0, "écrasement refusé : {v}");
 }

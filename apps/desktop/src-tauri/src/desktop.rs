@@ -23,10 +23,14 @@ pub fn parse_shortcut(s: &str) -> Result<Shortcut, String> {
     if s.is_empty() {
         return Err("raccourci vide".into());
     }
-    let sc: Shortcut = s.parse().map_err(|e| format!("raccourci invalide « {s} » : {e}"))?;
+    let sc: Shortcut = s
+        .parse()
+        .map_err(|e| format!("raccourci invalide « {s} » : {e}"))?;
     // Un raccourci global sans modificateur volerait une touche à tout le système.
     if sc.mods.is_empty() {
-        return Err("le raccourci doit contenir au moins un modificateur (Ctrl, Alt, Shift…)".into());
+        return Err(
+            "le raccourci doit contenir au moins un modificateur (Ctrl, Alt, Shift…)".into(),
+        );
     }
     Ok(sc)
 }
@@ -87,7 +91,8 @@ pub fn desktop_settings(app: AppHandle) -> R<serde_json::Value> {
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> R<()> {
     let al = app.autolaunch();
-    if enabled { al.enable() } else { al.disable() }.map_err(|e| err(format!("démarrage automatique : {e}")))
+    if enabled { al.enable() } else { al.disable() }
+        .map_err(|e| err(format!("démarrage automatique : {e}")))
 }
 
 /// Chaîne vide = raccourci désactivé.
@@ -95,7 +100,9 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> R<()> {
 pub fn set_global_shortcut(app: AppHandle, state: State<'_, AppState>, shortcut: String) -> R<()> {
     let s = shortcut.trim().to_string();
     if s.is_empty() {
-        app.global_shortcut().unregister_all().map_err(|e| err(e.to_string()))?;
+        app.global_shortcut()
+            .unregister_all()
+            .map_err(|e| err(e.to_string()))?;
     } else {
         register(&app, &s).map_err(|m| {
             // Restaure l'ancien raccourci si le nouveau est refusé.
@@ -105,7 +112,11 @@ pub fn set_global_shortcut(app: AppHandle, state: State<'_, AppState>, shortcut:
             err(m)
         })?;
     }
-    state.engine.store().set_setting("global_shortcut", &s).map_err(|x| x.report())
+    state
+        .engine
+        .store()
+        .set_setting("global_shortcut", &s)
+        .map_err(|x| x.report())
 }
 
 #[cfg(test)]
