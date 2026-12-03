@@ -1,0 +1,90 @@
+# Construction de la release Windows et signature via SignPath Foundation.
+# Déclenché par un tag `vX.Y.Z` (ou manuellement).
+#
+# Secrets / variables du dépôt GitHub (Settings → Secrets and variables → Actions) :
+#   secrets.SIGNPATH_API_TOKEN          jeton API d'un utilisateur CI SignPath
+#   vars.SIGNPATH_ORGANIZATION_ID       identifiant d'organisation SignPath
+#   vars.SIGNPATH_PROJECT_SLUG          ex. devpilot
+#   vars.SIGNPATH_SIGNING_POLICY_SLUG   test-signing (essai) puis release-signing
+# Sans ces secrets, le workflow publie une release NON signée.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # création de la release GitHub
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - name: Tests
+        run: cargo test --workspace
+      - name: Construction (installeurs + portable)
+        shell: pwsh
+        run: ./scripts/package.ps1 -Portable -Clean
+      - name: Préparation de l'artefact à signer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force unsigned | Out-Null
+          Copy-Item dist/*.exe, dist/*.msi, dist/*-portable-x64.zip unsigned/
+          Get-ChildItem unsigned
+      # SignPath ne signe que des artefacts produits par la CI GitHub (origine vérifiée).
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: devpilot-unsigned
+          path: unsigned/
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: windows-latest
+    steps:
+      - name: Signature SignPath
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: initial
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Vérification des signatures
+        shell: pwsh
+        run: |
+          Get-ChildItem signed -Recurse -Include *.exe, *.msi | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            "$($_.Name) : $($s.Status)"
+            if ($s.Status -ne 'Valid') { throw "signature invalide : $($_.Name)" }
+          }
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: signed/*
+          generate_release_notes: true
+
+  unsigned-release:
+    needs: build
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID == '' && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: devpilot-unsigned, path: unsigned }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: unsigned/*
+          prerelease: true
+          body: "⚠ Binaires non signés : Windows SmartScreen affichera un avertissement."

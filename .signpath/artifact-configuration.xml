@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuration d'artefact SignPath pour DevPilot (slug : "initial").
+  À coller dans SignPath : Projet → Artifact configurations → Edit.
+  Copie de référence versionnée ici ; la configuration active est celle de SignPath.
+
+  L'artefact GitHub « devpilot-unsigned » est une archive zip contenant :
+    DevPilot_x.y.z_x64-setup.exe       installeur NSIS
+    DevPilot_x.y.z_x64_en-US.msi       installeur MSI
+    DevPilot-x.y.z-portable-x64.zip    version portable (DevPilot.exe, devpilot-cli.exe…)
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="DevPilot_*_x64-setup.exe" max-matches="1">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="DevPilot_*_x64_*.msi" max-matches="1">
+      <authenticode-sign />
+    </msi-file>
+    <zip-file path="DevPilot-*-portable-x64.zip" max-matches="1">
+      <pe-file-set>
+        <include path="DevPilot.exe" />
+        <include path="devpilot-cli.exe" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>
