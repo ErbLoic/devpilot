@@ -289,7 +289,7 @@ impl Git {
 
     pub async fn create_branch(&self, name: &str, from: Option<&str>) -> Result<()> {
         validate_branch(name)?;
-        let mut args = vec!["switch", "--create", name];
+        let mut args = vec!["switch", "--no-track", "--create", name];
         if let Some(f) = from {
             validate_branch(f)?;
             args.push(f);
