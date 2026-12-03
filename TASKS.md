@@ -67,7 +67,7 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 ## Restant
 - ✅ SQL Server (tiberius) : authentification SQL ou Windows intégrée, TLS via le magasin Windows, certificat auto-signé accepté uniquement en local, lecture seule par transaction annulée
 - ✅ Database : restauration de dump (SQLite copie ou script, MySQL `mysql`, PostgreSQL `psql` en une transaction), confirmation obligatoire, refus en lecture seule, GUI limitée au dossier de sauvegardes, CLI `devpilot db backups|restore`
-- 🟡 SQL Server : sauvegarde `BACKUP DATABASE … COPY_ONLY, CHECKSUM` côté serveur, liste depuis l’historique msdb, restauration `RESTORE … WITH REPLACE` (utilisateur unique le temps de l’opération), confirmation obligatoire — couvert par le test `mssql_live` (non exécuté : nécessite une instance)
+- ✅ SQL Server : sauvegarde `BACKUP DATABASE … COPY_ONLY, CHECKSUM` côté serveur, liste depuis l’historique msdb, restauration `RESTORE … WITH REPLACE` (utilisateur unique le temps de l’opération), confirmation obligatoire — validé par `mssql_live` sur SQL Server 2022 (Docker)
 - ✅ Phase 5 : installeurs NSIS + MSI et archive portable (`scripts/package.ps1 -Portable`), raccourci global configurable (Ctrl+Alt+D par défaut), démarrage automatique discret, instance unique, tests E2E du binaire CLI, noms accessibles des boutons icône
 - ⏳ Signature de code des installeurs (nécessite un certificat), tests E2E de la GUI (WebDriver)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
