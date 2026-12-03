@@ -181,17 +181,22 @@ impl Store {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.busy_timeout(Duration::from_secs(10)).map_err(db_err)?;
-        conn.pragma_update(None, "journal_mode", "WAL").map_err(db_err)?;
-        conn.pragma_update(None, "foreign_keys", "ON").map_err(db_err)?;
-        let store = Self { conn: Mutex::new(conn) };
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(db_err)?;
+        conn.pragma_update(None, "foreign_keys", "ON")
+            .map_err(db_err)?;
+        let store = Self {
+            conn: Mutex::new(conn),
+        };
         store.migrate()?;
         Ok(store)
     }
 
     fn migrate(&self) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let current: usize =
-            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).map_err(db_err)? as usize;
+        let current: usize = conn
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .map_err(db_err)? as usize;
         if current > MIGRATIONS.len() {
             return Err(DevPilotError::Storage(format!(
                 "base créée par une version plus récente de DevPilot (schéma {current})"
@@ -200,7 +205,8 @@ impl Store {
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
             let tx = conn.transaction().map_err(db_err)?;
             tx.execute_batch(sql).map_err(db_err)?;
-            tx.pragma_update(None, "user_version", (i + 1) as i64).map_err(db_err)?;
+            tx.pragma_update(None, "user_version", (i + 1) as i64)
+                .map_err(db_err)?;
             tx.commit().map_err(db_err)?;
             tracing::info!(version = i + 1, "migration SQLite appliquée");
         }
@@ -208,7 +214,11 @@ impl Store {
     }
 
     pub fn schema_version(&self) -> Result<i64> {
-        self.conn.lock().unwrap().query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(db_err)
+        self.conn
+            .lock()
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db_err)
     }
 
     fn with<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
@@ -260,7 +270,13 @@ impl Store {
         })?;
         let (slug, name, archived, updated_at, toml) =
             row.ok_or_else(|| DevPilotError::ProjectNotFound(slug.to_string()))?;
-        Ok(ProjectRecord { slug, name, archived, updated_at, config: ProjectConfig::from_toml(&toml)? })
+        Ok(ProjectRecord {
+            slug,
+            name,
+            archived,
+            updated_at,
+            config: ProjectConfig::from_toml(&toml)?,
+        })
     }
 
     pub fn list_projects(&self, include_archived: bool) -> Result<Vec<ProjectRecord>> {
@@ -283,8 +299,16 @@ impl Store {
         let mut out = Vec::new();
         for (slug, name, archived, updated_at, toml) in rows {
             match ProjectConfig::from_toml(&toml) {
-                Ok(config) => out.push(ProjectRecord { slug, name, archived, updated_at, config }),
-                Err(e) => tracing::warn!(slug, error = %e, "configuration de projet illisible ignorée"),
+                Ok(config) => out.push(ProjectRecord {
+                    slug,
+                    name,
+                    archived,
+                    updated_at,
+                    config,
+                }),
+                Err(e) => {
+                    tracing::warn!(slug, error = %e, "configuration de projet illisible ignorée")
+                }
             }
         }
         Ok(out)
@@ -292,7 +316,10 @@ impl Store {
 
     pub fn set_archived(&self, slug: &str, archived: bool) -> Result<()> {
         let n = self.with(|c| {
-            c.execute("UPDATE projects SET archived = ?2 WHERE slug = ?1", params![slug, archived])
+            c.execute(
+                "UPDATE projects SET archived = ?2 WHERE slug = ?1",
+                params![slug, archived],
+            )
         })?;
         if n == 0 {
             return Err(DevPilotError::ProjectNotFound(slug.into()));
@@ -337,7 +364,11 @@ impl Store {
         Ok(())
     }
 
-    pub fn recent_commands(&self, limit: usize, since: Option<DateTime<Utc>>) -> Result<Vec<HistoryEntry>> {
+    pub fn recent_commands(
+        &self,
+        limit: usize,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<Vec<HistoryEntry>> {
         let since = since.unwrap_or(DateTime::<Utc>::MIN_UTC);
         self.with(|c| {
             let mut st = c.prepare(
@@ -375,7 +406,10 @@ impl Store {
 
     pub fn mark_process_stopped(&self, id: &str) -> Result<()> {
         self.with(|c| {
-            c.execute("UPDATE processes SET stopped_at = ?2 WHERE id = ?1", params![id, Utc::now()])
+            c.execute(
+                "UPDATE processes SET stopped_at = ?2 WHERE id = ?1",
+                params![id, Utc::now()],
+            )
         })?;
         Ok(())
     }
@@ -459,7 +493,10 @@ impl Store {
 
     pub fn get_setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         let v: Option<String> = self.with(|c| {
-            c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()
+            c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
         })?;
         Ok(match v {
             Some(s) => Some(serde_json::from_str(&s)?),
@@ -537,14 +574,25 @@ impl Store {
     // ----------------------------------------------------------------- notes
 
     pub fn add_note(&self, text: &str) -> Result<()> {
-        self.with(|c| c.execute("INSERT INTO notes (text, at) VALUES (?1, ?2)", params![text, Utc::now()]))?;
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO notes (text, at) VALUES (?1, ?2)",
+                params![text, Utc::now()],
+            )
+        })?;
         Ok(())
     }
 
     pub fn notes_since(&self, since: DateTime<Utc>) -> Result<Vec<Note>> {
         self.with(|c| {
             let mut st = c.prepare("SELECT id, text, at FROM notes WHERE at >= ?1 ORDER BY id")?;
-            let it = st.query_map([since], |r| Ok(Note { id: r.get(0)?, text: r.get(1)?, at: r.get(2)? }))?;
+            let it = st.query_map([since], |r| {
+                Ok(Note {
+                    id: r.get(0)?,
+                    text: r.get(1)?,
+                    at: r.get(2)?,
+                })
+            })?;
             it.collect()
         })
     }
@@ -579,7 +627,10 @@ impl Store {
 
     pub fn remove_gitlab_account(&self, url: &str, username: &str) -> Result<()> {
         self.with(|c| {
-            c.execute("DELETE FROM gitlab_accounts WHERE url = ?1 AND username = ?2", params![url, username])
+            c.execute(
+                "DELETE FROM gitlab_accounts WHERE url = ?1 AND username = ?2",
+                params![url, username],
+            )
         })?;
         Ok(())
     }
@@ -588,14 +639,18 @@ impl Store {
 
     pub fn cache_get(&self, key: &str, max_age: Duration) -> Result<Option<serde_json::Value>> {
         let row: Option<(String, DateTime<Utc>)> = self.with(|c| {
-            c.query_row("SELECT value, fetched_at FROM gitlab_cache WHERE key = ?1", [key], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
+            c.query_row(
+                "SELECT value, fetched_at FROM gitlab_cache WHERE key = ?1",
+                [key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
         })?;
         Ok(row.and_then(|(v, at)| {
             let age = (Utc::now() - at).to_std().unwrap_or_default();
-            (age <= max_age).then(|| serde_json::from_str(&v).ok()).flatten()
+            (age <= max_age)
+                .then(|| serde_json::from_str(&v).ok())
+                .flatten()
         }))
     }
 
@@ -616,7 +671,10 @@ impl Store {
     /// Copie cohérente de la base (fonctionne pendant que la GUI tourne).
     pub fn backup_to(&self, dest: &Path) -> Result<()> {
         if dest.exists() {
-            return Err(DevPilotError::Storage(format!("{} existe déjà", dest.display())));
+            return Err(DevPilotError::Storage(format!(
+                "{} existe déjà",
+                dest.display()
+            )));
         }
         let d = dest.to_string_lossy().into_owned();
         self.with(|c| c.execute("VACUUM INTO ?1", [d]))?;
@@ -643,14 +701,24 @@ mod tests {
         assert_eq!(s.list_projects(false).unwrap().len(), 1);
         assert_eq!(s.list_projects(true).unwrap().len(), 2);
         s.delete_project("alpha").unwrap();
-        assert!(matches!(s.get_project("alpha"), Err(DevPilotError::ProjectNotFound(_))));
+        assert!(matches!(
+            s.get_project("alpha"),
+            Err(DevPilotError::ProjectNotFound(_))
+        ));
     }
 
     #[test]
     fn history_is_redacted() {
         let s = Store::in_memory().unwrap();
-        s.record_command("r1", None, "curl -H 'PRIVATE-TOKEN: glpat-aaaaaaaaaaaaaaaa'", "Windows", Some(0), 12)
-            .unwrap();
+        s.record_command(
+            "r1",
+            None,
+            "curl -H 'PRIVATE-TOKEN: glpat-aaaaaaaaaaaaaaaa'",
+            "Windows",
+            Some(0),
+            12,
+        )
+        .unwrap();
         let h = s.recent_commands(10, None).unwrap();
         assert!(!h[0].command.contains("aaaaaaaaaaaaaaaa"));
     }
@@ -658,8 +726,12 @@ mod tests {
     #[test]
     fn notifications_dedup() {
         let s = Store::in_memory().unwrap();
-        assert!(s.notify("error", "gitlab", "Pipeline échoué", "", None, Some("p:1")).unwrap());
-        assert!(!s.notify("error", "gitlab", "Pipeline échoué", "", None, Some("p:1")).unwrap());
+        assert!(s
+            .notify("error", "gitlab", "Pipeline échoué", "", None, Some("p:1"))
+            .unwrap());
+        assert!(!s
+            .notify("error", "gitlab", "Pipeline échoué", "", None, Some("p:1"))
+            .unwrap());
         assert_eq!(s.notifications(10, true).unwrap().len(), 1);
         s.mark_notifications_read(None).unwrap();
         assert_eq!(s.notifications(10, true).unwrap().len(), 0);
@@ -673,11 +745,13 @@ mod tests {
         let b = Store::open(&path).unwrap();
         let ta = std::thread::spawn(move || {
             for i in 0..50 {
-                a.record_command(&format!("a{i}"), None, "x", "w", Some(0), 1).unwrap();
+                a.record_command(&format!("a{i}"), None, "x", "w", Some(0), 1)
+                    .unwrap();
             }
         });
         for i in 0..50 {
-            b.record_command(&format!("b{i}"), None, "x", "w", Some(0), 1).unwrap();
+            b.record_command(&format!("b{i}"), None, "x", "w", Some(0), 1)
+                .unwrap();
         }
         ta.join().unwrap();
         assert_eq!(b.recent_commands(1000, None).unwrap().len(), 100);
@@ -689,9 +763,13 @@ mod tests {
         let s = Store::in_memory().unwrap();
         let id = s.start_workday("classique", &["alpha".into()]).unwrap();
         assert_eq!(s.current_workday().unwrap().unwrap().id, id);
-        s.finish_workday(id, &serde_json::json!({"ok": true})).unwrap();
+        s.finish_workday(id, &serde_json::json!({"ok": true}))
+            .unwrap();
         assert!(s.current_workday().unwrap().is_none());
         s.set_setting("theme", &"dark").unwrap();
-        assert_eq!(s.get_setting::<String>("theme").unwrap().as_deref(), Some("dark"));
+        assert_eq!(
+            s.get_setting::<String>("theme").unwrap().as_deref(),
+            Some("dark")
+        );
     }
 }

@@ -1,0 +1,95 @@
+# Guide DevPilot
+
+## Installation
+1. Lancez l'installateur `DevPilot_x.y.z_x64-setup.exe` (installation utilisateur, sans droits administrateur).
+2. Optionnel : ajoutez `%LOCALAPPDATA%\Programs\DevPilot\bin` au PATH pour utiliser `devpilot` dans PowerShell.
+3. Mode portable : placez un fichier vide `devpilot.portable` à côté de `DevPilot.exe`. Les données iront alors dans `data\`.
+
+DevPilot détecte Docker, PHP, Node.js et WSL, mais ne les installe jamais.
+
+## Données
+- Configuration : `%APPDATA%\DevPilot\config` (workflows TOML).
+- Données : `%LOCALAPPDATA%\DevPilot\data` (`devpilot.db`, `logs\`, `backups\`).
+- `DEVPILOT_HOME` force un dossier unique (tests, environnements isolés).
+- Sauvegarde : `devpilot backup`.
+
+## Windows et WSL
+Chaque projet choisit son environnement : `environment = "windows"` ou `"wsl"` avec `distribution = "Ubuntu"`. Les composants peuvent s'exécuter ailleurs : `symfony.execution`/`frontend.execution` = `project`, `windows`, `wsl` ou `docker`.
+
+- Les commandes WSL passent par `wsl.exe --distribution X --cd <dir> --exec` (arguments structurés, aucune concaténation shell).
+- Les chemins `C:\…` sont convertis en `/mnt/c/…`, et les chemins Linux en `\\wsl.localhost\<distro>\…`.
+- Seule la distribution du projet est sollicitée. `wsl --shutdown` n'est jamais exécuté.
+- Les outils (php, git, node…) sont recherchés dans l'environnement réellement sélectionné.
+
+## Docker
+DevPilot utilise la CLI `docker` de l'environnement du projet. Il respecte ainsi les contextes, l'authentification aux registres et l'intégration WSL de Docker Desktop.
+
+Garde-fous :
+- `down` n'utilise jamais `-v`.
+- Le nettoyage est simulé avant toute action et exclut toujours les volumes.
+- Supprimer un volume exige de retaper son nom.
+
+## Symfony
+Les commandes disponibles sont lues via `bin/console list`. Les commandes destructives (`doctrine:migrations:migrate`, `schema:update --force`, `fixtures:load`, `database:drop`) exigent une confirmation. `composer update` et les scripts Composer aussi.
+
+## GitLab
+`devpilot gitlab auth login --url <instance>` : le token est lu sur stdin ou saisi, vérifié, puis stocké dans le Gestionnaire d'identifiants Windows. Scope minimal : `read_api`, ou `api` pour les actions. Les certificats d'entreprise du magasin Windows sont reconnus et la vérification TLS n'est jamais désactivée. Le proxy est lu depuis `HTTPS_PROXY`.
+
+Les fusions, les relances de jobs de déploiement et les jobs manuels exigent une confirmation renforcée. GitLab applique ensuite ses propres règles (approbations, protections de branches).
+
+## Workflows
+Les workflows sont des fichiers `*.toml` dans le dossier `workflows` de la configuration :
+
+```toml
+name = "morning"
+[[step]]
+id = "docker"
+type = "action"            # command | http | tcp | wait | notify | open_url | open_path | action
+action = "docker.ensure"
+params = { allow_start = "true" }
+
+[[step]]
+id = "api"
+type = "http"
+url = "http://localhost:8000"
+retries = 3
+parallel = true            # n'attend pas l'étape précédente
+continue_on_error = true
+if = "step:docker:ok"
+```
+
+`devpilot workflow actions` liste les actions métier. Toujours tester avec `--dry-run`.
+
+## CLI : codes de sortie
+| Code | Sens |
+|---|---|
+| 0 | succès |
+| 1 | erreur générale / Doctor en erreur |
+| 2 | configuration invalide |
+| 3 | projet introuvable |
+| 4 | outil, Docker ou WSL indisponible |
+| 5 | commande en échec |
+| 6 | délai dépassé |
+| 7 | confirmation requise / action refusée |
+| 8 | réseau / GitLab |
+| 130 | annulé (Ctrl+C) |
+
+Avec `--json`, stdout ne contient que le résultat ; les journaux vont sur stderr.
+
+Autocomplétion PowerShell :
+
+```powershell
+devpilot completions powershell | Out-String | Invoke-Expression
+```
+
+## Dépannage
+- **« Docker indisponible »** : démarrez Docker Desktop (`devpilot docker start-desktop`).
+- **Commande WSL introuvable** : vérifiez qu'elle est installée dans la distribution (`wsl -d Ubuntu -- which php`).
+- **401 GitLab** : token expiré, refaites `devpilot gitlab auth login`.
+- **Journaux détaillés** : `$env:DEVPILOT_LOG="debug"`.
+
+## Sécurité
+- Aucune API d'exécution arbitraire n'est exposée au frontend.
+- Seules les commandes personnalisées marquées `approved = true` s'exécutent.
+- Les scripts d'un dépôt inconnu ne sont jamais lancés.
+- Les secrets ne sont jamais écrits dans SQLite, dans les TOML ou dans les logs.

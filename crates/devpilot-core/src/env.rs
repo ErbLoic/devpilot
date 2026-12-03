@@ -19,7 +19,9 @@ impl ExecEnvironment {
     pub fn label(&self) -> String {
         match self {
             ExecEnvironment::Windows => "Windows".into(),
-            ExecEnvironment::Wsl { distribution: Some(d) } => format!("WSL ({d})"),
+            ExecEnvironment::Wsl {
+                distribution: Some(d),
+            } => format!("WSL ({d})"),
             ExecEnvironment::Wsl { distribution: None } => "WSL (défaut)".into(),
         }
     }

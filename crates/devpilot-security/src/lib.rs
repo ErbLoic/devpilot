@@ -19,7 +19,9 @@ impl SecretStore {
     }
 
     pub fn set(key: &str, secret: &str) -> Result<()> {
-        Self::entry(key)?.set_password(secret).map_err(|e| DevPilotError::Secret(e.to_string()))
+        Self::entry(key)?
+            .set_password(secret)
+            .map_err(|e| DevPilotError::Secret(e.to_string()))
     }
 
     pub fn get(key: &str) -> Result<Option<String>> {

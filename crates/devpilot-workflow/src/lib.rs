@@ -78,11 +78,21 @@ pub enum StepKind {
         expect_status: Option<u16>,
     },
     /// Vérification TCP `hôte:port`.
-    Tcp { address: String },
-    Wait { seconds: u64 },
-    Notify { message: String },
-    OpenUrl { url: String },
-    OpenPath { path: String },
+    Tcp {
+        address: String,
+    },
+    Wait {
+        seconds: u64,
+    },
+    Notify {
+        message: String,
+    },
+    OpenUrl {
+        url: String,
+    },
+    OpenPath {
+        path: String,
+    },
     /// Action métier déléguée (ex. `project.start`, `docker.up`, `git.fetch`).
     Action {
         action: String,
@@ -96,14 +106,18 @@ pub enum StepKind {
 impl StepKind {
     pub fn describe(&self) -> String {
         match self {
-            StepKind::Command { program, args, .. } => devpilot_executor::display_command(program, args),
+            StepKind::Command { program, args, .. } => {
+                devpilot_executor::display_command(program, args)
+            }
             StepKind::Http { url, .. } => format!("GET {url}"),
             StepKind::Tcp { address } => format!("TCP {address}"),
             StepKind::Wait { seconds } => format!("attendre {seconds}s"),
             StepKind::Notify { message } => format!("notifier : {message}"),
             StepKind::OpenUrl { url } => format!("ouvrir {url}"),
             StepKind::OpenPath { path } => format!("ouvrir {path}"),
-            StepKind::Action { action, project, .. } => match project {
+            StepKind::Action {
+                action, project, ..
+            } => match project {
                 Some(p) => format!("{action} ({p})"),
                 None => action.clone(),
             },
@@ -162,14 +176,24 @@ pub trait ActionHandler: Send + Sync {
 pub struct NoActions;
 #[async_trait]
 impl ActionHandler for NoActions {
-    async fn run_action(&self, action: &str, _: Option<&str>, _: &BTreeMap<String, String>, _: &dyn EventSink, _: &CancellationToken) -> Result<String> {
-        Err(DevPilotError::Forbidden(format!("action non disponible : {action}")))
+    async fn run_action(
+        &self,
+        action: &str,
+        _: Option<&str>,
+        _: &BTreeMap<String, String>,
+        _: &dyn EventSink,
+        _: &CancellationToken,
+    ) -> Result<String> {
+        Err(DevPilotError::Forbidden(format!(
+            "action non disponible : {action}"
+        )))
     }
 }
 
 impl Workflow {
     pub fn from_toml(text: &str) -> Result<Self> {
-        let wf: Workflow = toml::from_str(text).map_err(|e| DevPilotError::InvalidConfig(e.to_string()))?;
+        let wf: Workflow =
+            toml::from_str(text).map_err(|e| DevPilotError::InvalidConfig(e.to_string()))?;
         wf.validate()?;
         Ok(wf)
     }
@@ -201,13 +225,19 @@ impl Workflow {
         let mut ids = HashSet::new();
         for s in &self.steps {
             if s.id.is_empty() || !ids.insert(s.id.clone()) {
-                return Err(DevPilotError::InvalidConfig(format!("identifiant d'étape vide ou dupliqué : `{}`", s.id)));
+                return Err(DevPilotError::InvalidConfig(format!(
+                    "identifiant d'étape vide ou dupliqué : `{}`",
+                    s.id
+                )));
             }
         }
         for s in &self.steps {
             for d in &s.depends_on {
                 if !ids.contains(d) {
-                    return Err(DevPilotError::InvalidConfig(format!("étape `{}` : dépendance inconnue `{d}`", s.id)));
+                    return Err(DevPilotError::InvalidConfig(format!(
+                        "étape `{}` : dépendance inconnue `{d}`",
+                        s.id
+                    )));
                 }
             }
         }
@@ -228,7 +258,9 @@ impl Workflow {
             }
         }
         if done.len() != deps.len() {
-            return Err(DevPilotError::InvalidConfig("dépendances circulaires dans le workflow".into()));
+            return Err(DevPilotError::InvalidConfig(
+                "dépendances circulaires dans le workflow".into(),
+            ));
         }
         Ok(())
     }
@@ -242,7 +274,11 @@ fn substitute(s: &str, vars: &BTreeMap<String, String>) -> String {
     out
 }
 
-fn eval_condition(cond: &str, vars: &BTreeMap<String, String>, results: &HashMap<String, StepStatus>) -> bool {
+fn eval_condition(
+    cond: &str,
+    vars: &BTreeMap<String, String>,
+    results: &HashMap<String, StepStatus>,
+) -> bool {
     let cond = cond.trim();
     if let Some(rest) = cond.strip_prefix("step:") {
         let (id, want) = rest.rsplit_once(':').unwrap_or((rest, "ok"));
@@ -257,7 +293,9 @@ fn eval_condition(cond: &str, vars: &BTreeMap<String, String>, results: &HashMap
         if let Some((k, v)) = rest.split_once("==") {
             return vars.get(k.trim()).map(|x| x == v.trim()).unwrap_or(false);
         }
-        return vars.get(rest.trim()).is_some_and(|v| !v.is_empty() && v != "false" && v != "0");
+        return vars
+            .get(rest.trim())
+            .is_some_and(|v| !v.is_empty() && v != "false" && v != "0");
     }
     false
 }
@@ -286,7 +324,9 @@ pub async fn run(
         let ready: Vec<&Step> = wf
             .steps
             .iter()
-            .filter(|s| !status.contains_key(&s.id) && deps[&s.id].iter().all(|d| status.contains_key(d)))
+            .filter(|s| {
+                !status.contains_key(&s.id) && deps[&s.id].iter().all(|d| status.contains_key(d))
+            })
             .collect();
         if ready.is_empty() {
             break;
@@ -297,7 +337,16 @@ pub async fn run(
                 Some("non exécutée (arrêt du workflow)".to_string())
             } else if !s.enabled {
                 Some("désactivée".into())
-            } else if deps[&s.id].iter().any(|d| matches!(status.get(d), Some(StepStatus::Failed | StepStatus::Cancelled)) && !wf.steps.iter().find(|x| &x.id == d).is_some_and(|x| x.continue_on_error)) {
+            } else if deps[&s.id].iter().any(|d| {
+                matches!(
+                    status.get(d),
+                    Some(StepStatus::Failed | StepStatus::Cancelled)
+                ) && !wf
+                    .steps
+                    .iter()
+                    .find(|x| &x.id == d)
+                    .is_some_and(|x| x.continue_on_error)
+            }) {
                 Some("dépendance en échec".into())
             } else if let Some(c) = &s.condition {
                 (!eval_condition(c, &vars, &status)).then(|| format!("condition non remplie : {c}"))
@@ -306,15 +355,29 @@ pub async fn run(
             };
             if let Some(reason) = skip_reason {
                 status.insert(s.id.clone(), StepStatus::Skipped);
-                results.insert(s.id.clone(), StepResult { id: s.id.clone(), name: step_name(s), status: StepStatus::Skipped, message: Some(reason), attempts: 0, duration_ms: 0 });
+                results.insert(
+                    s.id.clone(),
+                    StepResult {
+                        id: s.id.clone(),
+                        name: step_name(s),
+                        status: StepStatus::Skipped,
+                        message: Some(reason),
+                        attempts: 0,
+                        duration_ms: 0,
+                    },
+                );
             } else {
                 to_run.push(s);
             }
         }
-        let futs = to_run.iter().map(|s| run_step(s, &vars, handler, sink, cancel, dry_run, &run_id));
+        let futs = to_run
+            .iter()
+            .map(|s| run_step(s, &vars, handler, sink, cancel, dry_run, &run_id));
         for r in futures::future::join_all(futs).await {
             let step = wf.steps.iter().find(|s| s.id == r.id).unwrap();
-            if matches!(r.status, StepStatus::Failed | StepStatus::Cancelled) && !step.continue_on_error {
+            if matches!(r.status, StepStatus::Failed | StepStatus::Cancelled)
+                && !step.continue_on_error
+            {
                 aborted = true;
             }
             status.insert(r.id.clone(), r.status);
@@ -322,16 +385,36 @@ pub async fn run(
         }
     }
 
-    let steps: Vec<StepResult> = wf.steps.iter().filter_map(|s| results.remove(&s.id)).collect();
+    let steps: Vec<StepResult> = wf
+        .steps
+        .iter()
+        .filter_map(|s| results.remove(&s.id))
+        .collect();
     let success = !steps.iter().any(|r| {
         matches!(r.status, StepStatus::Failed | StepStatus::Cancelled)
-            && !wf.steps.iter().find(|s| s.id == r.id).is_some_and(|s| s.continue_on_error)
+            && !wf
+                .steps
+                .iter()
+                .find(|s| s.id == r.id)
+                .is_some_and(|s| s.continue_on_error)
     });
-    Ok(WorkflowReport { run_id, workflow: wf.name.clone(), dry_run, success, started_at, duration_ms: t0.elapsed().as_millis(), steps })
+    Ok(WorkflowReport {
+        run_id,
+        workflow: wf.name.clone(),
+        dry_run,
+        success,
+        started_at,
+        duration_ms: t0.elapsed().as_millis(),
+        steps,
+    })
 }
 
 fn step_name(s: &Step) -> String {
-    if s.name.is_empty() { s.kind.describe() } else { s.name.clone() }
+    if s.name.is_empty() {
+        s.kind.describe()
+    } else {
+        s.name.clone()
+    }
 }
 
 async fn run_step(
@@ -344,10 +427,21 @@ async fn run_step(
     run_id: &str,
 ) -> StepResult {
     let name = substitute(&step_name(s), vars);
-    sink.emit(Event::new(run_id, "workflow", EventKind::StepStarted { step: name.clone() }));
+    sink.emit(Event::new(
+        run_id,
+        "workflow",
+        EventKind::StepStarted { step: name.clone() },
+    ));
     let t = Instant::now();
     let (status, message, attempts) = if dry_run {
-        (StepStatus::Simulated, Some(format!("simulation : {}", substitute(&s.kind.describe(), vars))), 0)
+        (
+            StepStatus::Simulated,
+            Some(format!(
+                "simulation : {}",
+                substitute(&s.kind.describe(), vars)
+            )),
+            0,
+        )
     } else {
         let mut attempts = 0;
         let mut last_err = None;
@@ -358,7 +452,12 @@ async fn run_step(
             let res = match s.timeout_secs {
                 Some(t) => tokio::time::timeout(Duration::from_secs(t), fut)
                     .await
-                    .unwrap_or_else(|_| Err(DevPilotError::Timeout { command: name.clone(), seconds: t })),
+                    .unwrap_or_else(|_| {
+                        Err(DevPilotError::Timeout {
+                            command: name.clone(),
+                            seconds: t,
+                        })
+                    }),
                 None => fut.await,
             };
             match res {
@@ -373,15 +472,27 @@ async fn run_step(
                 Err(e) => {
                     last_err = Some(e);
                     if attempts <= s.retries {
-                        sink.emit(Event::new(run_id, "workflow", EventKind::Warning { message: format!("{name} : nouvelle tentative ({attempts}/{})", s.retries) }));
-                        tokio::time::sleep(Duration::from_secs(s.retry_delay_secs.unwrap_or(2))).await;
+                        sink.emit(Event::new(
+                            run_id,
+                            "workflow",
+                            EventKind::Warning {
+                                message: format!(
+                                    "{name} : nouvelle tentative ({attempts}/{})",
+                                    s.retries
+                                ),
+                            },
+                        ));
+                        tokio::time::sleep(Duration::from_secs(s.retry_delay_secs.unwrap_or(2)))
+                            .await;
                     }
                 }
             }
         }
         match (ok_msg, last_err) {
             (Some(m), _) => (StepStatus::Ok, Some(m), attempts),
-            (None, Some(DevPilotError::Cancelled)) => (StepStatus::Cancelled, Some("annulée".into()), attempts),
+            (None, Some(DevPilotError::Cancelled)) => {
+                (StepStatus::Cancelled, Some("annulée".into()), attempts)
+            }
             (None, Some(e)) => (StepStatus::Failed, Some(e.to_string()), attempts),
             (None, None) => (StepStatus::Failed, None, attempts),
         }
@@ -393,8 +504,23 @@ async fn run_step(
         StepStatus::Simulated => "simulated",
         StepStatus::Cancelled => "cancelled",
     };
-    sink.emit(Event::new(run_id, "workflow", EventKind::StepFinished { step: name.clone(), status: st.into(), message: message.clone() }));
-    StepResult { id: s.id.clone(), name, status, message, attempts, duration_ms: t.elapsed().as_millis() }
+    sink.emit(Event::new(
+        run_id,
+        "workflow",
+        EventKind::StepFinished {
+            step: name.clone(),
+            status: st.into(),
+            message: message.clone(),
+        },
+    ));
+    StepResult {
+        id: s.id.clone(),
+        name,
+        status,
+        message,
+        attempts,
+        duration_ms: t.elapsed().as_millis(),
+    }
 }
 
 async fn execute(
@@ -406,19 +532,31 @@ async fn execute(
 ) -> Result<String> {
     let sub = |s: &str| substitute(s, vars);
     match kind {
-        StepKind::Command { program, args, cwd, env } => {
+        StepKind::Command {
+            program,
+            args,
+            cwd,
+            env,
+        } => {
             let env = match env.as_deref() {
                 None | Some("windows") => devpilot_core::ExecEnvironment::Windows,
                 Some(e) if e.starts_with("wsl") => devpilot_core::ExecEnvironment::Wsl {
                     distribution: e.strip_prefix("wsl:").map(String::from),
                 },
-                Some(other) => return Err(DevPilotError::InvalidConfig(format!("environnement inconnu : {other}"))),
+                Some(other) => {
+                    return Err(DevPilotError::InvalidConfig(format!(
+                        "environnement inconnu : {other}"
+                    )))
+                }
             };
             let mut spec = CommandSpec::new(sub(program)).args(args.iter().map(|a| sub(a)));
             if let Some(c) = cwd {
                 spec = spec.cwd(sub(c));
             }
-            let out = executor_for(&env).run(&spec, sink, cancel).await?.into_result()?;
+            let out = executor_for(&env)
+                .run(&spec, sink, cancel)
+                .await?
+                .into_result()?;
             Ok(format!("terminé en {} ms", out.duration_ms))
         }
         StepKind::Http { url, expect_status } => check_http(&sub(url), *expect_status).await,
@@ -445,9 +583,16 @@ async fn execute(
             open_target(&sub(path))?;
             Ok("ouvert".into())
         }
-        StepKind::Action { action, project, params } => {
-            let params: BTreeMap<String, String> = params.iter().map(|(k, v)| (k.clone(), sub(v))).collect();
-            handler.run_action(action, project.as_deref(), &params, sink, cancel).await
+        StepKind::Action {
+            action,
+            project,
+            params,
+        } => {
+            let params: BTreeMap<String, String> =
+                params.iter().map(|(k, v)| (k.clone(), sub(v))).collect();
+            handler
+                .run_action(action, project.as_deref(), &params, sink, cancel)
+                .await
         }
     }
 }
@@ -458,7 +603,11 @@ pub async fn check_http(url: &str, expect: Option<u16>) -> Result<String> {
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| DevPilotError::Network(e.to_string()))?;
-    let resp = client.get(url).send().await.map_err(|e| DevPilotError::Network(format!("{url} : {e}")))?;
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| DevPilotError::Network(format!("{url} : {e}")))?;
     let code = resp.status().as_u16();
     let ok = match expect {
         Some(e) => code == e,
@@ -472,7 +621,12 @@ pub async fn check_http(url: &str, expect: Option<u16>) -> Result<String> {
 }
 
 pub async fn check_tcp(address: &str) -> Result<String> {
-    match tokio::time::timeout(Duration::from_secs(5), tokio::net::TcpStream::connect(address)).await {
+    match tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio::net::TcpStream::connect(address),
+    )
+    .await
+    {
         Ok(Ok(_)) => Ok(format!("{address} joignable")),
         Ok(Err(e)) => Err(DevPilotError::Network(format!("{address} : {e}"))),
         Err(_) => Err(DevPilotError::Network(format!("{address} : délai dépassé"))),
@@ -502,7 +656,9 @@ pub fn open_target(target: &str) -> Result<()> {
     }
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe").arg(target).spawn()?;
+        std::process::Command::new("explorer.exe")
+            .arg(target)
+            .spawn()?;
     }
     #[cfg(not(windows))]
     {
@@ -520,8 +676,19 @@ mod tests {
     struct Recorder(Mutex<Vec<String>>);
     #[async_trait]
     impl ActionHandler for Recorder {
-        async fn run_action(&self, action: &str, project: Option<&str>, params: &BTreeMap<String, String>, _: &dyn EventSink, _: &CancellationToken) -> Result<String> {
-            self.0.lock().unwrap().push(format!("{action}:{}:{}", project.unwrap_or("-"), params.get("x").cloned().unwrap_or_default()));
+        async fn run_action(
+            &self,
+            action: &str,
+            project: Option<&str>,
+            params: &BTreeMap<String, String>,
+            _: &dyn EventSink,
+            _: &CancellationToken,
+        ) -> Result<String> {
+            self.0.lock().unwrap().push(format!(
+                "{action}:{}:{}",
+                project.unwrap_or("-"),
+                params.get("x").cloned().unwrap_or_default()
+            ));
             if action == "fail" {
                 return Err(DevPilotError::Other("échec voulu".into()));
             }
@@ -566,10 +733,22 @@ if = "var:debug"
     async fn runs_sequence_with_conditions_and_retries() {
         let wf = Workflow::from_toml(WF).unwrap();
         let rec = Recorder(Mutex::new(vec![]));
-        let r = run(&wf, &rec, &NullSink, &CancellationToken::new(), false, &BTreeMap::new()).await.unwrap();
+        let r = run(
+            &wf,
+            &rec,
+            &NullSink,
+            &CancellationToken::new(),
+            false,
+            &BTreeMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(r.success);
         let calls = rec.0.lock().unwrap().clone();
-        assert_eq!(calls, ["docker.up:shop:shop", "fail:-:", "fail:-:", "after:-:"]);
+        assert_eq!(
+            calls,
+            ["docker.up:shop:shop", "fail:-:", "fail:-:", "after:-:"]
+        );
         assert_eq!(r.steps[1].attempts, 2);
         assert_eq!(r.steps[3].status, StepStatus::Skipped);
     }
@@ -578,16 +757,38 @@ if = "var:debug"
     async fn dry_run_executes_nothing() {
         let wf = Workflow::from_toml(WF).unwrap();
         let rec = Recorder(Mutex::new(vec![]));
-        let r = run(&wf, &rec, &NullSink, &CancellationToken::new(), true, &BTreeMap::new()).await.unwrap();
+        let r = run(
+            &wf,
+            &rec,
+            &NullSink,
+            &CancellationToken::new(),
+            true,
+            &BTreeMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(rec.0.lock().unwrap().is_empty());
-        assert!(r.steps.iter().take(2).all(|s| s.status == StepStatus::Simulated));
+        assert!(r
+            .steps
+            .iter()
+            .take(2)
+            .all(|s| s.status == StepStatus::Simulated));
     }
 
     #[tokio::test]
     async fn failure_stops_workflow() {
         let wf = Workflow::from_toml("name='x'\n[[step]]\nid='a'\ntype='action'\naction='fail'\n[[step]]\nid='b'\ntype='action'\naction='ok'\n").unwrap();
         let rec = Recorder(Mutex::new(vec![]));
-        let r = run(&wf, &rec, &NullSink, &CancellationToken::new(), false, &BTreeMap::new()).await.unwrap();
+        let r = run(
+            &wf,
+            &rec,
+            &NullSink,
+            &CancellationToken::new(),
+            false,
+            &BTreeMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(!r.success);
         assert_eq!(r.steps[1].status, StepStatus::Skipped);
     }
@@ -596,9 +797,22 @@ if = "var:debug"
     async fn parallel_steps_run_concurrently() {
         let wf = Workflow::from_toml("name='p'\n[[step]]\nid='a'\ntype='wait'\nseconds=1\n[[step]]\nid='b'\ntype='wait'\nseconds=1\nparallel=true\n").unwrap();
         let t = Instant::now();
-        let r = run(&wf, &NoActions, &NullSink, &CancellationToken::new(), false, &BTreeMap::new()).await.unwrap();
+        let r = run(
+            &wf,
+            &NoActions,
+            &NullSink,
+            &CancellationToken::new(),
+            false,
+            &BTreeMap::new(),
+        )
+        .await
+        .unwrap();
         assert!(r.success);
-        assert!(t.elapsed() < Duration::from_millis(1800), "{:?}", t.elapsed());
+        assert!(
+            t.elapsed() < Duration::from_millis(1800),
+            "{:?}",
+            t.elapsed()
+        );
     }
 
     #[test]

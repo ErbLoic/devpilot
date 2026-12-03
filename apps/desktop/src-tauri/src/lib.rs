@@ -32,15 +32,22 @@ pub struct AppState {
 
 pub fn run() {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("DEVPILOT_LOG").unwrap_or_else(|_| "info".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("DEVPILOT_LOG")
+                .unwrap_or_else(|_| "info".into()),
+        )
         .init();
 
-    let sink = Arc::new(TauriSink { app: OnceLock::new() });
+    let sink = Arc::new(TauriSink {
+        app: OnceLock::new(),
+    });
     let engine = Engine::open(sink.clone()).expect("initialisation du stockage DevPilot");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .manage(AppState { engine: engine.clone() })
+        .manage(AppState {
+            engine: engine.clone(),
+        })
         .setup(move |app| {
             let _ = sink.app.set(app.handle().clone());
             build_tray(app.handle())?;
@@ -50,7 +57,13 @@ pub fn run() {
             // Réduction dans la zone de notification si l'option est activée.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
-                let to_tray = state.engine.store().get_setting::<bool>("close_to_tray").ok().flatten().unwrap_or(true);
+                let to_tray = state
+                    .engine
+                    .store()
+                    .get_setting::<bool>("close_to_tray")
+                    .ok()
+                    .flatten()
+                    .unwrap_or(true);
                 if to_tray {
                     api.prevent_close();
                     let _ = window.hide();
@@ -65,7 +78,9 @@ pub fn run() {
                 // Arrêt propre des processus démarrés par cette instance.
                 let e = engine.clone();
                 tauri::async_runtime::block_on(async move {
-                    e.processes().stop_all(std::time::Duration::from_secs(5)).await;
+                    e.processes()
+                        .stop_all(std::time::Duration::from_secs(5))
+                        .await;
                     for p in e.processes().list() {
                         let _ = e.store().mark_process_stopped(&p.id);
                     }
@@ -88,7 +103,17 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let stop = MenuItem::with_id(app, "workday_stop", "Stop Workday", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &sep, &start, &stop, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open,
+            &sep,
+            &start,
+            &stop,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("icône"))
         .tooltip("DevPilot")
@@ -105,7 +130,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, ev| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, .. } = ev {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                ..
+            } = ev
+            {
                 show_main(tray.app_handle());
             }
         })

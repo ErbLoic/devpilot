@@ -38,9 +38,25 @@ mod tests {
 
     #[test]
     fn branch_names() {
-        assert_eq!(branch_name("{type}/{iid}-{slug}", "feature", 123, "User management"), "feature/123-user-management");
-        assert_eq!(branch_name("{type}/{iid}-{slug}", "fix", 456, "Erreur de connexion (login)"), "fix/456-erreur-de-connexion-login");
-        let long = branch_name("{type}/{iid}-{slug}", "feature", 1, "Un titre vraiment très long qui dépasse largement la limite fixée");
+        assert_eq!(
+            branch_name("{type}/{iid}-{slug}", "feature", 123, "User management"),
+            "feature/123-user-management"
+        );
+        assert_eq!(
+            branch_name(
+                "{type}/{iid}-{slug}",
+                "fix",
+                456,
+                "Erreur de connexion (login)"
+            ),
+            "fix/456-erreur-de-connexion-login"
+        );
+        let long = branch_name(
+            "{type}/{iid}-{slug}",
+            "feature",
+            1,
+            "Un titre vraiment très long qui dépasse largement la limite fixée",
+        );
         assert!(long.len() <= "feature/1-".len() + 40, "{long}");
         assert!(!long.ends_with('-'));
     }

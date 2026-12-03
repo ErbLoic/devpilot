@@ -38,16 +38,25 @@ pub fn parse_remote(url: &str) -> Option<RemoteRef> {
         if user_host.contains('/') || path.starts_with("//") {
             return None;
         }
-        let host = user_host.split_once('@').map(|(_, h)| h).unwrap_or(user_host);
+        let host = user_host
+            .split_once('@')
+            .map(|(_, h)| h)
+            .unwrap_or(user_host);
         (host.to_string(), path.to_string())
     } else {
         return None;
     };
-    let path = path.trim_end_matches('/').trim_end_matches(".git").to_string();
+    let path = path
+        .trim_end_matches('/')
+        .trim_end_matches(".git")
+        .to_string();
     if host.is_empty() || path.is_empty() || !path.contains('/') {
         return None;
     }
-    Some(RemoteRef { host: host.to_ascii_lowercase(), path })
+    Some(RemoteRef {
+        host: host.to_ascii_lowercase(),
+        path,
+    })
 }
 
 #[cfg(test)]
@@ -57,9 +66,15 @@ mod tests {
     #[test]
     fn parses_remotes() {
         let r = parse_remote("git@gitlab.example.com:group/sub/api.git").unwrap();
-        assert_eq!((r.host.as_str(), r.path.as_str()), ("gitlab.example.com", "group/sub/api"));
+        assert_eq!(
+            (r.host.as_str(), r.path.as_str()),
+            ("gitlab.example.com", "group/sub/api")
+        );
         let r = parse_remote("ssh://git@gitlab.interne:2222/equipe/app.git").unwrap();
-        assert_eq!((r.host.as_str(), r.path.as_str()), ("gitlab.interne", "equipe/app"));
+        assert_eq!(
+            (r.host.as_str(), r.path.as_str()),
+            ("gitlab.interne", "equipe/app")
+        );
         let r = parse_remote("https://oauth2@gitlab.com/g/p.git").unwrap();
         assert_eq!(r.web_url(), "https://gitlab.com/g/p");
         assert!(parse_remote(r"C:\repos\local").is_none());

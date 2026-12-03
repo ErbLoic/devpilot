@@ -34,15 +34,27 @@ impl Engine {
             devpilot_monitor::snapshot(),
             devpilot_monitor::windows_ports(true),
         );
-        let containers = if docker_st.daemon_running { docker.containers(true).await.ok() } else { None };
+        let containers = if docker_st.daemon_running {
+            docker.containers(true).await.ok()
+        } else {
+            None
+        };
         let running = self.running_projects().await.unwrap_or_default();
         Ok(Overview {
             version: devpilot_core::VERSION.into(),
             projects: self.list_projects(false)?.len(),
             running_projects: running,
-            containers_running: containers.as_ref().map(|c| c.iter().filter(|x| x.state == "running").count()),
-            containers_unhealthy: containers.as_ref().map(|c| c.iter().filter(|x| x.health.as_deref() == Some("unhealthy")).count()),
-            containers_exited: containers.as_ref().map(|c| c.iter().filter(|x| x.state == "exited").count()),
+            containers_running: containers
+                .as_ref()
+                .map(|c| c.iter().filter(|x| x.state == "running").count()),
+            containers_unhealthy: containers.as_ref().map(|c| {
+                c.iter()
+                    .filter(|x| x.health.as_deref() == Some("unhealthy"))
+                    .count()
+            }),
+            containers_exited: containers
+                .as_ref()
+                .map(|c| c.iter().filter(|x| x.state == "exited").count()),
             docker: docker_st,
             wsl,
             system,

@@ -134,7 +134,11 @@ pub struct Docker {
 
 impl Docker {
     pub fn new(exec: Arc<dyn CommandExecutor>, context: Option<String>) -> Self {
-        Self { exec, context, timeout: Duration::from_secs(60) }
+        Self {
+            exec,
+            context,
+            timeout: Duration::from_secs(60),
+        }
     }
 
     pub fn executor(&self) -> &Arc<dyn CommandExecutor> {
@@ -160,7 +164,9 @@ impl Docker {
     }
 
     pub(crate) async fn run(&self, spec: CommandSpec) -> Result<CommandOutput> {
-        self.exec.run(&spec, &NullSink, &CancellationToken::new()).await
+        self.exec
+            .run(&spec, &NullSink, &CancellationToken::new())
+            .await
     }
 
     async fn run_ok(&self, spec: CommandSpec) -> Result<CommandOutput> {
@@ -183,22 +189,43 @@ impl Docker {
             ..Default::default()
         };
         if self.exec.which("docker").await.is_none() {
-            st.error = Some(format!("CLI Docker introuvable dans {}", self.exec.environment()));
+            st.error = Some(format!(
+                "CLI Docker introuvable dans {}",
+                self.exec.environment()
+            ));
             return st;
         }
         st.cli_installed = true;
-        match self.run(self.spec(["version", "--format", "{{json .}}"]).timeout(Duration::from_secs(20))).await {
+        match self
+            .run(
+                self.spec(["version", "--format", "{{json .}}"])
+                    .timeout(Duration::from_secs(20)),
+            )
+            .await
+        {
             Ok(out) => {
                 let v: serde_json::Value = out
                     .stdout
                     .lines()
                     .find_map(|l| serde_json::from_str(l).ok())
                     .unwrap_or_default();
-                st.cli_version = v.pointer("/Client/Version").and_then(|x| x.as_str()).map(String::from);
-                st.server_version = v.pointer("/Server/Version").and_then(|x| x.as_str()).map(String::from);
-                st.server_os = v.pointer("/Server/Os").and_then(|x| x.as_str()).map(String::from);
+                st.cli_version = v
+                    .pointer("/Client/Version")
+                    .and_then(|x| x.as_str())
+                    .map(String::from);
+                st.server_version = v
+                    .pointer("/Server/Version")
+                    .and_then(|x| x.as_str())
+                    .map(String::from);
+                st.server_os = v
+                    .pointer("/Server/Os")
+                    .and_then(|x| x.as_str())
+                    .map(String::from);
                 if st.context.is_none() {
-                    st.context = v.pointer("/Client/Context").and_then(|x| x.as_str()).map(String::from);
+                    st.context = v
+                        .pointer("/Client/Context")
+                        .and_then(|x| x.as_str())
+                        .map(String::from);
                 }
                 st.daemon_running = st.server_version.is_some();
                 if !st.daemon_running {
@@ -216,7 +243,9 @@ impl Docker {
     }
 
     pub async fn contexts(&self) -> Result<Vec<DockerContext>> {
-        let raw: Vec<serde_json::Value> = self.json_lines(&["context", "ls", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["context", "ls", "--format", "{{json .}}"])
+            .await?;
         Ok(raw
             .into_iter()
             .map(|v| DockerContext {
@@ -238,8 +267,9 @@ impl Docker {
     }
 
     pub async fn stats(&self) -> Result<Vec<ContainerStats>> {
-        let raw: Vec<serde_json::Value> =
-            self.json_lines(&["stats", "--no-stream", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["stats", "--no-stream", "--format", "{{json .}}"])
+            .await?;
         Ok(raw
             .into_iter()
             .map(|v| ContainerStats {
@@ -255,19 +285,27 @@ impl Docker {
 
     pub async fn container_action(&self, id: &str, action: ContainerAction) -> Result<()> {
         validate_ref(id)?;
-        self.run_ok(self.spec([action.verb(), id])).await.map(|_| ())
+        self.run_ok(self.spec([action.verb(), id]))
+            .await
+            .map(|_| ())
     }
 
     pub async fn remove_container(&self, id: &str, confirmed: bool) -> Result<()> {
         validate_ref(id)?;
-        require_confirmation(Risk::Sensitive, confirmed, &format!("supprimer le conteneur {id}"))?;
+        require_confirmation(
+            Risk::Sensitive,
+            confirmed,
+            &format!("supprimer le conteneur {id}"),
+        )?;
         self.run_ok(self.spec(["rm", id])).await.map(|_| ())
     }
 
     pub async fn inspect(&self, kind: &str, id: &str) -> Result<serde_json::Value> {
         validate_ref(id)?;
         if !["container", "image", "volume", "network"].contains(&kind) {
-            return Err(DevPilotError::Forbidden(format!("type d'objet inconnu : {kind}")));
+            return Err(DevPilotError::Forbidden(format!(
+                "type d'objet inconnu : {kind}"
+            )));
         }
         let out = self.run_ok(self.spec([kind, "inspect", id])).await?;
         let v: serde_json::Value = serde_json::from_str(&out.stdout)?;
@@ -286,11 +324,15 @@ impl Docker {
     /// Commande pour suivre les logs en continu (lancée via le gestionnaire de processus).
     pub fn follow_logs_spec(&self, id: &str, tail: usize) -> Result<CommandSpec> {
         validate_ref(id)?;
-        Ok(self.spec(["logs", "--follow", "--tail", &tail.to_string(), id]).timeout(Duration::from_secs(u64::MAX / 4)))
+        Ok(self
+            .spec(["logs", "--follow", "--tail", &tail.to_string(), id])
+            .timeout(Duration::from_secs(u64::MAX / 4)))
     }
 
     pub async fn images(&self) -> Result<Vec<Image>> {
-        let raw: Vec<serde_json::Value> = self.json_lines(&["images", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["images", "--format", "{{json .}}"])
+            .await?;
         Ok(raw
             .into_iter()
             .map(|v| {
@@ -310,22 +352,39 @@ impl Docker {
 
     pub async fn pull(&self, image: &str) -> Result<CommandOutput> {
         validate_ref(image)?;
-        self.run_ok(self.spec(["pull", image]).timeout(Duration::from_secs(1800))).await
+        self.run_ok(
+            self.spec(["pull", image])
+                .timeout(Duration::from_secs(1800)),
+        )
+        .await
     }
 
     pub async fn remove_image(&self, id: &str, confirmed: bool) -> Result<()> {
         validate_ref(id)?;
-        require_confirmation(Risk::Sensitive, confirmed, &format!("supprimer l'image {id}"))?;
+        require_confirmation(
+            Risk::Sensitive,
+            confirmed,
+            &format!("supprimer l'image {id}"),
+        )?;
         // Sans --force : Docker refuse si un conteneur l'utilise.
-        self.run_ok(self.spec(["image", "rm", id])).await.map(|_| ())
+        self.run_ok(self.spec(["image", "rm", id]))
+            .await
+            .map(|_| ())
     }
 
     pub async fn volumes(&self) -> Result<Vec<Volume>> {
-        let raw: Vec<serde_json::Value> = self.json_lines(&["volume", "ls", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["volume", "ls", "--format", "{{json .}}"])
+            .await?;
         let used: Vec<String> = self
             .run_ok(self.spec(["ps", "-a", "--format", "{{.Mounts}}", "--no-trunc"]))
             .await
-            .map(|o| o.stdout.split([',', '\n']).map(|s| s.trim().to_string()).collect())
+            .map(|o| {
+                o.stdout
+                    .split([',', '\n'])
+                    .map(|s| s.trim().to_string())
+                    .collect()
+            })
             .unwrap_or_default();
         Ok(raw
             .into_iter()
@@ -353,20 +412,31 @@ impl Docker {
                 "suppression définitive du volume `{name}` : retapez son nom pour confirmer"
             )));
         }
-        self.run_ok(self.spec(["volume", "rm", name])).await.map(|_| ())
+        self.run_ok(self.spec(["volume", "rm", name]))
+            .await
+            .map(|_| ())
     }
 
     pub async fn networks(&self) -> Result<Vec<Network>> {
-        let raw: Vec<serde_json::Value> = self.json_lines(&["network", "ls", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["network", "ls", "--format", "{{json .}}"])
+            .await?;
         Ok(raw
             .into_iter()
-            .map(|v| Network { id: s(&v, "ID"), name: s(&v, "Name"), driver: s(&v, "Driver"), scope: s(&v, "Scope") })
+            .map(|v| Network {
+                id: s(&v, "ID"),
+                name: s(&v, "Name"),
+                driver: s(&v, "Driver"),
+                scope: s(&v, "Scope"),
+            })
             .collect())
     }
 
     pub async fn create_network(&self, name: &str) -> Result<()> {
         validate_ref(name)?;
-        self.run_ok(self.spec(["network", "create", name])).await.map(|_| ())
+        self.run_ok(self.spec(["network", "create", name]))
+            .await
+            .map(|_| ())
     }
 
     pub async fn remove_network(&self, name: &str, confirmed: bool) -> Result<()> {
@@ -374,13 +444,21 @@ impl Docker {
         if ["bridge", "host", "none"].contains(&name) {
             return Err(DevPilotError::Forbidden("réseau système Docker".into()));
         }
-        require_confirmation(Risk::Sensitive, confirmed, &format!("supprimer le réseau {name}"))?;
-        self.run_ok(self.spec(["network", "rm", name])).await.map(|_| ())
+        require_confirmation(
+            Risk::Sensitive,
+            confirmed,
+            &format!("supprimer le réseau {name}"),
+        )?;
+        self.run_ok(self.spec(["network", "rm", name]))
+            .await
+            .map(|_| ())
     }
 
     /// Simulation de nettoyage : espace récupérable par catégorie. Ne supprime rien.
     pub async fn disk_usage(&self) -> Result<Vec<DiskUsage>> {
-        let raw: Vec<serde_json::Value> = self.json_lines(&["system", "df", "--format", "{{json .}}"]).await?;
+        let raw: Vec<serde_json::Value> = self
+            .json_lines(&["system", "df", "--format", "{{json .}}"])
+            .await?;
         Ok(raw
             .into_iter()
             .map(|v| DiskUsage {
@@ -403,13 +481,24 @@ impl Docker {
                 PruneTarget::DanglingImages => &["image", "prune", "--force"],
                 PruneTarget::BuildCache => &["builder", "prune", "--force"],
             };
-            let o = self.run_ok(self.spec(args.iter().copied()).timeout(Duration::from_secs(900))).await?;
+            let o = self
+                .run_ok(
+                    self.spec(args.iter().copied())
+                        .timeout(Duration::from_secs(900)),
+                )
+                .await?;
             out.push(o.stdout.trim().to_string());
         }
         Ok(out)
     }
 
-    pub fn compose(&self, project_dir: &str, files: &[String], profiles: &[String], project_name: Option<&str>) -> Compose {
+    pub fn compose(
+        &self,
+        project_dir: &str,
+        files: &[String],
+        profiles: &[String],
+        project_name: Option<&str>,
+    ) -> Compose {
         Compose::new(self.clone(), project_dir, files, profiles, project_name)
     }
 }
@@ -434,8 +523,9 @@ pub fn desktop_executable() -> Option<std::path::PathBuf> {
 
 /// Lance Docker Desktop (action utilisateur explicite ou Workday autorisé).
 pub fn start_desktop() -> Result<()> {
-    let exe = desktop_executable()
-        .ok_or_else(|| DevPilotError::DockerUnavailable("Docker Desktop n'est pas installé".into()))?;
+    let exe = desktop_executable().ok_or_else(|| {
+        DevPilotError::DockerUnavailable("Docker Desktop n'est pas installé".into())
+    })?;
     std::process::Command::new(exe).spawn()?;
     Ok(())
 }
@@ -463,7 +553,9 @@ pub(crate) fn parse_json_lines<T: for<'de> Deserialize<'de>>(text: &str) -> Vec<
     if t.starts_with('[') {
         return serde_json::from_str(t).unwrap_or_default();
     }
-    t.lines().filter_map(|l| serde_json::from_str(l.trim()).ok()).collect()
+    t.lines()
+        .filter_map(|l| serde_json::from_str(l.trim()).ok())
+        .collect()
 }
 
 fn s(v: &serde_json::Value, k: &str) -> String {
@@ -515,15 +607,24 @@ fn container_from_json(v: serde_json::Value) -> Container {
 
 pub(crate) fn looks_like_database(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    ["db", "database", "mysql", "mariadb", "postgres", "pgdata", "mongo", "redis", "data", "sql", "elastic"]
-        .iter()
-        .any(|k| n.contains(k))
+    [
+        "db", "database", "mysql", "mariadb", "postgres", "pgdata", "mongo", "redis", "data",
+        "sql", "elastic",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
 }
 
 /// Refuse les références pouvant être interprétées comme des options.
 pub(crate) fn validate_ref(r: &str) -> Result<()> {
-    if r.is_empty() || r.starts_with('-') || r.len() > 512 || r.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(DevPilotError::Forbidden(format!("référence Docker invalide : `{r}`")));
+    if r.is_empty()
+        || r.starts_with('-')
+        || r.len() > 512
+        || r.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(DevPilotError::Forbidden(format!(
+            "référence Docker invalide : `{r}`"
+        )));
     }
     Ok(())
 }
@@ -537,7 +638,11 @@ fn is_daemon_down(stderr: &str) -> bool {
 }
 
 fn first_line(s: &str) -> String {
-    s.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
+    s.lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 #[cfg(test)]
@@ -571,10 +676,16 @@ mod tests {
 
     #[tokio::test]
     async fn volume_removal_requires_typed_name() {
-        let d = Docker::new(Arc::new(devpilot_executor::WindowsExecutor::default()), None);
+        let d = Docker::new(
+            Arc::new(devpilot_executor::WindowsExecutor::default()),
+            None,
+        );
         let err = d.remove_volume("shop_db", Some("shop")).await.unwrap_err();
         assert!(matches!(err, DevPilotError::ConfirmationRequired(_)));
-        let err = d.prune(&[PruneTarget::BuildCache], false).await.unwrap_err();
+        let err = d
+            .prune(&[PruneTarget::BuildCache], false)
+            .await
+            .unwrap_err();
         assert!(matches!(err, DevPilotError::ConfirmationRequired(_)));
     }
 }

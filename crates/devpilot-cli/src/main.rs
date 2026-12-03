@@ -12,7 +12,12 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "devpilot", version, about = "DevPilot — gestionnaire d'environnements de développement", propagate_version = true)]
+#[command(
+    name = "devpilot",
+    version,
+    about = "DevPilot — gestionnaire d'environnements de développement",
+    propagate_version = true
+)]
 pub struct Cli {
     #[command(flatten)]
     pub global: Global,
@@ -150,7 +155,9 @@ pub enum ProjectCmd {
         #[arg(long)]
         wsl: Option<String>,
     },
-    Info { slug: Option<String> },
+    Info {
+        slug: Option<String>,
+    },
     Start {
         slug: Option<String>,
         /// Lancer aussi les processus longs et rester attaché (Ctrl+C pour arrêter).
@@ -161,8 +168,12 @@ pub enum ProjectCmd {
         #[arg(long, value_delimiter = ',')]
         services: Option<Vec<String>>,
     },
-    Stop { slug: Option<String> },
-    Restart { slug: Option<String> },
+    Stop {
+        slug: Option<String>,
+    },
+    Restart {
+        slug: Option<String>,
+    },
     Doctor {
         slug: Option<String>,
         /// Appliquer une correction proposée (ex. composer.install).
@@ -176,15 +187,34 @@ pub enum ProjectCmd {
         with: OpenTarget,
     },
     /// Exporter la configuration TOML.
-    Export { slug: Option<String>, #[arg(long)] output: Option<String> },
+    Export {
+        slug: Option<String>,
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Importer une configuration TOML.
-    Import { file: String, #[arg(long)] overwrite: bool },
-    Duplicate { slug: String, name: String },
-    Archive { slug: String, #[arg(long)] restore: bool },
+    Import {
+        file: String,
+        #[arg(long)]
+        overwrite: bool,
+    },
+    Duplicate {
+        slug: String,
+        name: String,
+    },
+    Archive {
+        slug: String,
+        #[arg(long)]
+        restore: bool,
+    },
     /// Supprimer la configuration (jamais les fichiers du projet).
-    Remove { slug: String },
+    Remove {
+        slug: String,
+    },
     /// Définir le projet actif par défaut.
-    Use { slug: String },
+    Use {
+        slug: String,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -220,12 +250,24 @@ pub enum DockerCmd {
     Volumes,
     Networks,
     Contexts,
-    Start { id: String },
-    Stop { id: String },
-    Restart { id: String },
-    Pause { id: String },
-    Unpause { id: String },
-    Rm { id: String },
+    Start {
+        id: String,
+    },
+    Stop {
+        id: String,
+    },
+    Restart {
+        id: String,
+    },
+    Pause {
+        id: String,
+    },
+    Unpause {
+        id: String,
+    },
+    Rm {
+        id: String,
+    },
     Inspect {
         id: String,
         #[arg(long, default_value = "container")]
@@ -238,9 +280,13 @@ pub enum DockerCmd {
         #[arg(long, default_value_t = 200)]
         tail: usize,
     },
-    Pull { image: String },
+    Pull {
+        image: String,
+    },
     /// Supprimer un volume (retaper le nom pour confirmer).
-    VolumeRm { name: String },
+    VolumeRm {
+        name: String,
+    },
     /// Espace récupérable (aucune suppression).
     Df,
     /// Nettoyage ciblé ; --dry-run affiche l'espace récupérable. Jamais de volumes.
@@ -260,17 +306,35 @@ pub enum DockerCmd {
 
 #[derive(Subcommand)]
 pub enum ComposeCmd {
-    Up { services: Vec<String>, #[arg(long)] build: bool },
+    Up {
+        services: Vec<String>,
+        #[arg(long)]
+        build: bool,
+    },
     Down,
-    Start { services: Vec<String> },
-    Stop { services: Vec<String> },
-    Restart { services: Vec<String> },
-    Build { services: Vec<String> },
-    Pull { services: Vec<String> },
+    Start {
+        services: Vec<String>,
+    },
+    Stop {
+        services: Vec<String>,
+    },
+    Restart {
+        services: Vec<String>,
+    },
+    Build {
+        services: Vec<String>,
+    },
+    Pull {
+        services: Vec<String>,
+    },
     Ps,
     Config,
     Deps,
-    Logs { services: Vec<String>, #[arg(long, default_value_t = 200)] tail: usize },
+    Logs {
+        services: Vec<String>,
+        #[arg(long, default_value_t = 200)]
+        tail: usize,
+    },
     Exec {
         service: String,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
@@ -324,11 +388,31 @@ pub enum GitCmd {
         #[arg(short, default_value_t = 20)]
         n: usize,
     },
-    Switch { branch: String },
-    Branch { name: String, #[arg(long)] from: Option<String> },
-    Diff { #[arg(long)] staged: bool, path: Option<String> },
-    Commit { #[arg(short, long)] message: String, #[arg(long)] amend: bool },
-    Stash { #[arg(default_value = "push")] op: String, #[arg(short, long)] message: Option<String> },
+    Switch {
+        branch: String,
+    },
+    Branch {
+        name: String,
+        #[arg(long)]
+        from: Option<String>,
+    },
+    Diff {
+        #[arg(long)]
+        staged: bool,
+        path: Option<String>,
+    },
+    Commit {
+        #[arg(short, long)]
+        message: String,
+        #[arg(long)]
+        amend: bool,
+    },
+    Stash {
+        #[arg(default_value = "push")]
+        op: String,
+        #[arg(short, long)]
+        message: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -361,7 +445,12 @@ pub enum AuthCmd {
         #[arg(long)]
         default: bool,
     },
-    Logout { #[arg(long)] url: String, #[arg(long)] username: String },
+    Logout {
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        username: String,
+    },
     Status {
         #[arg(long)]
         offline: bool,
@@ -370,7 +459,10 @@ pub enum AuthCmd {
 
 #[derive(Subcommand)]
 pub enum GlProjectsCmd {
-    List { #[arg(long)] search: Option<String> },
+    List {
+        #[arg(long)]
+        search: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -383,12 +475,27 @@ pub enum IssuesCmd {
         #[arg(long)]
         search: Option<String>,
     },
-    Show { iid: u64 },
+    Show {
+        iid: u64,
+    },
     /// Start Issue : propose la branche puis la crée après confirmation.
-    Start { iid: u64, #[arg(long, value_name = "TYPE")] kind: Option<String> },
-    Create { title: String, #[arg(long)] description: Option<String> },
-    Close { iid: u64 },
-    Comment { iid: u64, body: String },
+    Start {
+        iid: u64,
+        #[arg(long, value_name = "TYPE")]
+        kind: Option<String>,
+    },
+    Create {
+        title: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    Close {
+        iid: u64,
+    },
+    Comment {
+        iid: u64,
+        body: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -403,7 +510,9 @@ pub enum MrCmd {
         #[arg(long, default_value = "opened")]
         state: String,
     },
-    Show { iid: u64 },
+    Show {
+        iid: u64,
+    },
     /// Créer une MR pour la branche courante.
     Create {
         #[arg(long)]
@@ -415,20 +524,43 @@ pub enum MrCmd {
         #[arg(long)]
         draft: bool,
     },
-    Approve { iid: u64 },
-    Merge { iid: u64 },
-    Comment { iid: u64, body: String },
+    Approve {
+        iid: u64,
+    },
+    Merge {
+        iid: u64,
+    },
+    Comment {
+        iid: u64,
+        body: String,
+    },
 }
 
 #[derive(Subcommand)]
 pub enum PipelinesCmd {
-    List { #[arg(long = "ref")] git_ref: Option<String>, #[arg(long)] status: Option<String> },
-    Show { id: u64 },
+    List {
+        #[arg(long = "ref")]
+        git_ref: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+    },
+    Show {
+        id: u64,
+    },
     /// Suivre le dernier pipeline de la branche courante jusqu'à sa fin.
-    Watch { id: Option<u64> },
-    Retry { id: u64 },
-    Cancel { id: u64 },
-    Run { #[arg(long = "ref")] git_ref: Option<String> },
+    Watch {
+        id: Option<u64>,
+    },
+    Retry {
+        id: u64,
+    },
+    Cancel {
+        id: u64,
+    },
+    Run {
+        #[arg(long = "ref")]
+        git_ref: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -446,7 +578,10 @@ pub enum CiCmd {
 
 #[derive(Subcommand)]
 pub enum QualityCmd {
-    Run { #[arg(long, value_delimiter = ',')] tools: Option<Vec<String>> },
+    Run {
+        #[arg(long, value_delimiter = ',')]
+        tools: Option<Vec<String>>,
+    },
     List,
 }
 
@@ -464,8 +599,12 @@ pub enum PortsCmd {
         #[arg(long)]
         wsl: Option<String>,
     },
-    Inspect { port: u16 },
-    Kill { pid: u32 },
+    Inspect {
+        port: u16,
+    },
+    Kill {
+        pid: u32,
+    },
 }
 
 #[derive(Subcommand)]
@@ -477,20 +616,26 @@ pub enum WslCmd {
 #[derive(Subcommand)]
 pub enum WorkflowCmd {
     List,
-    Show { name: String },
+    Show {
+        name: String,
+    },
     Run {
         name: String,
         /// Variables `cle=valeur`.
         #[arg(long = "var", value_parser = parse_kv)]
         vars: Vec<(String, String)>,
     },
-    Validate { file: String },
+    Validate {
+        file: String,
+    },
     /// Actions disponibles dans les workflows.
     Actions,
 }
 
 fn parse_kv(s: &str) -> Result<(String, String), String> {
-    s.split_once('=').map(|(k, v)| (k.to_string(), v.to_string())).ok_or_else(|| "format attendu : cle=valeur".into())
+    s.split_once('=')
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .ok_or_else(|| "format attendu : cle=valeur".into())
 }
 
 #[derive(Subcommand)]
@@ -522,17 +667,31 @@ fn main() -> ExitCode {
     };
     let level = if g.verbose { "debug" } else { "warn" };
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("DEVPILOT_LOG").unwrap_or_else(|_| level.into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("DEVPILOT_LOG")
+                .unwrap_or_else(|_| level.into()),
+        )
         .with_writer(std::io::stderr)
         .with_target(false)
         .init();
 
-    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime tokio");
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("runtime tokio");
     let result = rt.block_on(async {
         match g.timeout {
-            Some(t) => tokio::time::timeout(std::time::Duration::from_secs(t), commands::dispatch(&cli, out))
-                .await
-                .unwrap_or_else(|_| Err(DevPilotError::Timeout { command: "devpilot".into(), seconds: t })),
+            Some(t) => tokio::time::timeout(
+                std::time::Duration::from_secs(t),
+                commands::dispatch(&cli, out),
+            )
+            .await
+            .unwrap_or_else(|_| {
+                Err(DevPilotError::Timeout {
+                    command: "devpilot".into(),
+                    seconds: t,
+                })
+            }),
             None => commands::dispatch(&cli, out).await,
         }
     });
@@ -541,11 +700,22 @@ fn main() -> ExitCode {
         Err(e) => {
             let report = e.report();
             if out.json {
-                eprintln!("{}", serde_json::to_string(&serde_json::json!({ "error": report })).unwrap_or_default());
+                eprintln!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({ "error": report }))
+                        .unwrap_or_default()
+                );
             } else {
                 eprintln!("{} {}", out.err("Erreur :"), report.message);
                 if let Some(d) = &report.details {
-                    for l in d.lines().rev().take(15).collect::<Vec<_>>().into_iter().rev() {
+                    for l in d
+                        .lines()
+                        .rev()
+                        .take(15)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                    {
                         eprintln!("  {}", out.dim(l));
                     }
                 }

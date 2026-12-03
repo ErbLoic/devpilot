@@ -14,7 +14,11 @@ pub enum DevPilotError {
     #[error("outil introuvable dans {env} : {tool}")]
     ToolNotFound { tool: String, env: String },
     #[error("la commande `{command}` a échoué (code {code:?})")]
-    CommandFailed { command: String, code: Option<i32>, stderr: String },
+    CommandFailed {
+        command: String,
+        code: Option<i32>,
+        stderr: String,
+    },
     #[error("la commande `{command}` a dépassé le délai de {seconds}s")]
     Timeout { command: String, seconds: u64 },
     #[error("opération annulée")]

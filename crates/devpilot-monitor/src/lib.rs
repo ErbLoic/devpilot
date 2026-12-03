@@ -75,7 +75,11 @@ pub async fn snapshot() -> SystemSnapshot {
             .collect();
         let networks = Networks::new_with_refreshed_list()
             .iter()
-            .map(|(n, d)| NetInfo { name: n.clone(), received: d.total_received(), transmitted: d.total_transmitted() })
+            .map(|(n, d)| NetInfo {
+                name: n.clone(),
+                received: d.total_received(),
+                transmitted: d.total_transmitted(),
+            })
             .filter(|n| n.received + n.transmitted > 0)
             .collect();
         SystemSnapshot {
@@ -122,7 +126,10 @@ pub async fn processes(limit: usize) -> Vec<ProcessEntry> {
 fn process_names() -> HashMap<u32, String> {
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, true);
-    sys.processes().iter().map(|(p, pr)| (p.as_u32(), pr.name().to_string_lossy().into_owned())).collect()
+    sys.processes()
+        .iter()
+        .map(|(p, pr)| (p.as_u32(), pr.name().to_string_lossy().into_owned()))
+        .collect()
 }
 
 /// Analyse `netstat -ano` (Windows).
@@ -139,8 +146,12 @@ pub fn parse_netstat(text: &str) -> Vec<PortEntry> {
             ("UDP", 4) => (cols[1], "", cols[3]),
             _ => continue,
         };
-        let Some((addr, port)) = local.rsplit_once(':') else { continue };
-        let Ok(port) = port.parse::<u16>() else { continue };
+        let Some((addr, port)) = local.rsplit_once(':') else {
+            continue;
+        };
+        let Ok(port) = port.parse::<u16>() else {
+            continue;
+        };
         out.push(PortEntry {
             protocol: proto,
             local_address: addr.to_string(),
@@ -163,8 +174,15 @@ pub fn parse_ss(text: &str, env: &str) -> Vec<PortEntry> {
                 return None;
             }
             let (addr, port) = cols[3].rsplit_once(':')?;
-            let process = cols.get(5).and_then(|p| p.split('"').nth(1)).map(String::from);
-            let pid = cols.get(5).and_then(|p| p.split("pid=").nth(1)).and_then(|p| p.split([',', ')']).next()).and_then(|p| p.parse().ok());
+            let process = cols
+                .get(5)
+                .and_then(|p| p.split('"').nth(1))
+                .map(String::from);
+            let pid = cols
+                .get(5)
+                .and_then(|p| p.split("pid=").nth(1))
+                .and_then(|p| p.split([',', ')']).next())
+                .and_then(|p| p.parse().ok());
             Some(PortEntry {
                 protocol: "TCP".into(),
                 local_address: addr.trim_matches(['[', ']']).to_string(),
@@ -185,10 +203,18 @@ pub async fn windows_ports(listening_only: bool) -> Result<Vec<PortEntry>> {
     }
     let ex = devpilot_executor::WindowsExecutor::default();
     let out = ex
-        .run(&CommandSpec::new("netstat").arg("-ano").timeout(Duration::from_secs(30)), &NullSink, &CancellationToken::new())
+        .run(
+            &CommandSpec::new("netstat")
+                .arg("-ano")
+                .timeout(Duration::from_secs(30)),
+            &NullSink,
+            &CancellationToken::new(),
+        )
         .await?
         .into_result()?;
-    let names = tokio::task::spawn_blocking(process_names).await.unwrap_or_default();
+    let names = tokio::task::spawn_blocking(process_names)
+        .await
+        .unwrap_or_default();
     let mut ports: Vec<PortEntry> = parse_netstat(&out.stdout)
         .into_iter()
         .filter(|p| !listening_only || p.state == "LISTENING" || p.protocol == "UDP")
@@ -205,7 +231,13 @@ pub async fn windows_ports(listening_only: bool) -> Result<Vec<PortEntry>> {
 /// Ports en écoute dans une distribution WSL (ne démarre que la distribution demandée).
 pub async fn wsl_ports(exec: &dyn CommandExecutor) -> Result<Vec<PortEntry>> {
     let out = exec
-        .run(&CommandSpec::new("ss").args(["-tlnpH"]).timeout(Duration::from_secs(20)), &NullSink, &CancellationToken::new())
+        .run(
+            &CommandSpec::new("ss")
+                .args(["-tlnpH"])
+                .timeout(Duration::from_secs(20)),
+            &NullSink,
+            &CancellationToken::new(),
+        )
         .await?
         .into_result()?;
     Ok(parse_ss(&out.stdout, &exec.environment().label()))
@@ -213,13 +245,31 @@ pub async fn wsl_ports(exec: &dyn CommandExecutor) -> Result<Vec<PortEntry>> {
 
 /// Vérifie si un port TCP local est libre.
 pub async fn is_port_free(port: u16) -> bool {
-    tokio::net::TcpListener::bind(("127.0.0.1", port)).await.is_ok()
+    tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .is_ok()
 }
 
 const CRITICAL: &[&str] = &[
-    "system", "idle", "registry", "smss.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe",
-    "winlogon.exe", "svchost.exe", "dwm.exe", "lsaiso.exe", "fontdrvhost.exe", "memory compression",
-    "msmpeng.exe", "wslservice.exe", "vmmem", "vmmemwsl", "com.docker.backend.exe",
+    "system",
+    "idle",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "services.exe",
+    "lsass.exe",
+    "winlogon.exe",
+    "svchost.exe",
+    "dwm.exe",
+    "lsaiso.exe",
+    "fontdrvhost.exe",
+    "memory compression",
+    "msmpeng.exe",
+    "wslservice.exe",
+    "vmmem",
+    "vmmemwsl",
+    "com.docker.backend.exe",
 ];
 
 pub fn is_critical(pid: u32, name: &str) -> bool {
@@ -228,23 +278,38 @@ pub fn is_critical(pid: u32, name: &str) -> bool {
 
 /// Termine un processus (après confirmation). Les processus système critiques sont protégés.
 pub async fn kill_process(pid: u32, confirmed: bool) -> Result<String> {
-    let names = tokio::task::spawn_blocking(process_names).await.unwrap_or_default();
-    let name = names.get(&pid).cloned().ok_or_else(|| DevPilotError::Other(format!("processus {pid} introuvable")))?;
+    let names = tokio::task::spawn_blocking(process_names)
+        .await
+        .unwrap_or_default();
+    let name = names
+        .get(&pid)
+        .cloned()
+        .ok_or_else(|| DevPilotError::Other(format!("processus {pid} introuvable")))?;
     if is_critical(pid, &name) {
-        return Err(DevPilotError::Forbidden(format!("{name} ({pid}) est un processus système protégé")));
+        return Err(DevPilotError::Forbidden(format!(
+            "{name} ({pid}) est un processus système protégé"
+        )));
     }
-    require_confirmation(Risk::Sensitive, confirmed, &format!("terminer {name} (PID {pid})"))?;
+    require_confirmation(
+        Risk::Sensitive,
+        confirmed,
+        &format!("terminer {name} (PID {pid})"),
+    )?;
     let ok = tokio::task::spawn_blocking(move || {
         let mut sys = System::new();
         sys.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
-        sys.process(Pid::from_u32(pid)).map(|p| p.kill()).unwrap_or(false)
+        sys.process(Pid::from_u32(pid))
+            .map(|p| p.kill())
+            .unwrap_or(false)
     })
     .await
     .unwrap_or(false);
     if ok {
         Ok(name)
     } else {
-        Err(DevPilotError::Other(format!("impossible de terminer {name} ({pid}) : droits insuffisants ?")))
+        Err(DevPilotError::Other(format!(
+            "impossible de terminer {name} ({pid}) : droits insuffisants ?"
+        )))
     }
 }
 

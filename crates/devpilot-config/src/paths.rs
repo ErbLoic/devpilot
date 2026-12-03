@@ -40,7 +40,11 @@ impl AppPaths {
     }
 
     pub fn at(root: &Path, portable: bool) -> Result<Self> {
-        let p = Self { config_dir: root.join("config"), data_dir: root.join("data"), portable };
+        let p = Self {
+            config_dir: root.join("config"),
+            data_dir: root.join("data"),
+            portable,
+        };
         p.ensure()?;
         Ok(p)
     }

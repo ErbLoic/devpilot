@@ -33,7 +33,10 @@ pub struct CommandSpec {
 
 impl CommandSpec {
     pub fn new(program: impl Into<String>) -> Self {
-        Self { program: program.into(), ..Default::default() }
+        Self {
+            program: program.into(),
+            ..Default::default()
+        }
     }
     pub fn arg(mut self, a: impl Into<String>) -> Self {
         self.args.push(a.into());
@@ -146,13 +149,30 @@ pub trait CommandExecutor: Send + Sync {
         let source = spec.label.clone().unwrap_or_else(|| spec.program.clone());
         tracing::info!(run_id, env = %self.environment(), %command, "exécution");
         let mut cmd = self.build(spec)?;
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
         let start = Instant::now();
-        let mut child = cmd.spawn().map_err(|e| spawn_error(&spec.program, &self.environment(), e))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| spawn_error(&spec.program, &self.environment(), e))?;
         let pid = child.id();
 
-        let out_task = capture(child.stdout.take(), run_id.clone(), source.clone(), false, sink);
-        let err_task = capture(child.stderr.take(), run_id.clone(), source.clone(), true, sink);
+        let out_task = capture(
+            child.stdout.take(),
+            run_id.clone(),
+            source.clone(),
+            false,
+            sink,
+        );
+        let err_task = capture(
+            child.stderr.take(),
+            run_id.clone(),
+            source.clone(),
+            true,
+            sink,
+        );
 
         let wait = async {
             let (o, e, status) = tokio::join!(out_task, err_task, child.wait());
@@ -169,7 +189,11 @@ pub trait CommandExecutor: Send + Sync {
         match res {
             Some((stdout, stderr, status)) => {
                 let code = status?.code();
-                sink.emit(Event::new(&run_id, &source, EventKind::Exited { code, duration_ms }));
+                sink.emit(Event::new(
+                    &run_id,
+                    &source,
+                    EventKind::Exited { code, duration_ms },
+                ));
                 Ok(CommandOutput {
                     run_id,
                     command,
@@ -181,15 +205,17 @@ pub trait CommandExecutor: Send + Sync {
                 })
             }
             None => {
-                // Le futur `wait` détient `child` : on le relâche puis on tue l'arbre.
-                drop(wait);
+                // Délai dépassé ou annulation : on tue tout l arbre de processus.
                 if let Some(pid) = pid {
                     let _ = kill_tree(pid, true).await;
                 }
                 if cancel.is_cancelled() {
                     Err(DevPilotError::Cancelled)
                 } else {
-                    Err(DevPilotError::Timeout { command, seconds: timeout.as_secs() })
+                    Err(DevPilotError::Timeout {
+                        command,
+                        seconds: timeout.as_secs(),
+                    })
                 }
             }
         }
@@ -198,8 +224,12 @@ pub trait CommandExecutor: Send + Sync {
     /// Lance un processus long (serveur, worker) sans attendre sa fin.
     fn spawn(&self, spec: &CommandSpec) -> Result<Child> {
         let mut cmd = self.build(spec)?;
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-        cmd.spawn().map_err(|e| spawn_error(&spec.program, &self.environment(), e))
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        cmd.spawn()
+            .map_err(|e| spawn_error(&spec.program, &self.environment(), e))
     }
 
     /// Convertit un chemin Windows pour cet environnement.
@@ -208,7 +238,10 @@ pub trait CommandExecutor: Send + Sync {
 
 fn spawn_error(program: &str, env: &ExecEnvironment, e: std::io::Error) -> DevPilotError {
     if e.kind() == std::io::ErrorKind::NotFound {
-        DevPilotError::ToolNotFound { tool: program.to_string(), env: env.label() }
+        DevPilotError::ToolNotFound {
+            tool: program.to_string(),
+            env: env.label(),
+        }
     } else {
         DevPilotError::Io(e)
     }
@@ -221,7 +254,9 @@ async fn capture<R: AsyncRead + Unpin>(
     is_err: bool,
     sink: &dyn EventSink,
 ) -> String {
-    let Some(stream) = stream else { return String::new() };
+    let Some(stream) = stream else {
+        return String::new();
+    };
     let mut reader = BufReader::new(stream);
     let mut buf = Vec::new();
     let mut acc = String::new();
@@ -277,7 +312,10 @@ pub async fn kill_tree(pid: u32, force: bool) -> Result<()> {
         }
     } else {
         let sig = if force { "-KILL" } else { "-TERM" };
-        Command::new("kill").args([sig, &pid.to_string()]).output().await?;
+        Command::new("kill")
+            .args([sig, &pid.to_string()])
+            .output()
+            .await?;
     }
     Ok(())
 }
@@ -369,12 +407,16 @@ fn resolve_program(program: &str, cwd: Option<&str>) -> String {
 
 fn validate_env_name(k: &str) -> Result<()> {
     let ok = !k.is_empty()
-        && k.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && k.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if ok {
         Ok(())
     } else {
-        Err(DevPilotError::InvalidConfig(format!("nom de variable d'environnement invalide : {k}")))
+        Err(DevPilotError::InvalidConfig(format!(
+            "nom de variable d'environnement invalide : {k}"
+        )))
     }
 }
 
@@ -406,7 +448,9 @@ impl WslExecutor {
 #[async_trait]
 impl CommandExecutor for WslExecutor {
     fn environment(&self) -> ExecEnvironment {
-        ExecEnvironment::Wsl { distribution: self.distribution.clone() }
+        ExecEnvironment::Wsl {
+            distribution: self.distribution.clone(),
+        }
     }
 
     fn build(&self, spec: &CommandSpec) -> Result<Command> {
@@ -436,7 +480,10 @@ impl CommandExecutor for WslExecutor {
         let mut cmd = self.base();
         cmd.args(["--exec", "sh", "-lc", "command -v \"$1\"", "sh", tool]);
         hide_window(&mut cmd);
-        let out = tokio::time::timeout(Duration::from_secs(20), cmd.output()).await.ok()?.ok()?;
+        let out = tokio::time::timeout(Duration::from_secs(20), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
         if !out.status.success() {
             return None;
         }
@@ -478,12 +525,23 @@ mod tests {
             .env("APP_ENV", "dev");
         let cmd = ex.build(&spec).unwrap();
         let std = cmd.as_std();
-        let args: Vec<String> = std.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let args: Vec<String> = std
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
         assert_eq!(
             args,
             [
-                "--distribution", "Ubuntu", "--cd", "/mnt/c/Dev/mon projet", "--exec", "env",
-                "APP_ENV=dev", "php", "bin/console", "about"
+                "--distribution",
+                "Ubuntu",
+                "--cd",
+                "/mnt/c/Dev/mon projet",
+                "--exec",
+                "env",
+                "APP_ENV=dev",
+                "php",
+                "bin/console",
+                "about"
             ]
         );
     }
@@ -496,21 +554,32 @@ mod tests {
         } else {
             CommandSpec::new("sh").args(["-c", "echo bonjour"])
         };
-        let out = ex.run(&spec, &NullSink, &CancellationToken::new()).await.unwrap();
+        let out = ex
+            .run(&spec, &NullSink, &CancellationToken::new())
+            .await
+            .unwrap();
         assert!(out.success());
         assert!(out.stdout.contains("bonjour"));
     }
 
     #[tokio::test]
     async fn cwd_with_spaces_and_unicode() {
-        let dir = tempfile::Builder::new().prefix("dossier été ").tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("dossier été ")
+            .tempdir()
+            .unwrap();
         let ex = WindowsExecutor::default();
         let spec = if cfg!(windows) {
-            CommandSpec::new("cmd").args(["/C", "cd"]).cwd(dir.path().to_string_lossy())
+            CommandSpec::new("cmd")
+                .args(["/C", "cd"])
+                .cwd(dir.path().to_string_lossy())
         } else {
             CommandSpec::new("pwd").cwd(dir.path().to_string_lossy())
         };
-        let out = ex.run(&spec, &NullSink, &CancellationToken::new()).await.unwrap();
+        let out = ex
+            .run(&spec, &NullSink, &CancellationToken::new())
+            .await
+            .unwrap();
         assert!(out.success(), "{out:?}");
         assert!(out.stdout.contains("dossier"));
     }
@@ -519,7 +588,11 @@ mod tests {
     async fn missing_tool_is_reported() {
         let ex = WindowsExecutor::default();
         let err = ex
-            .run(&CommandSpec::new("outil-inexistant-devpilot"), &NullSink, &CancellationToken::new())
+            .run(
+                &CommandSpec::new("outil-inexistant-devpilot"),
+                &NullSink,
+                &CancellationToken::new(),
+            )
             .await
             .unwrap_err();
         assert!(matches!(err, DevPilotError::ToolNotFound { .. }), "{err:?}");
@@ -534,7 +607,10 @@ mod tests {
             CommandSpec::new("sleep").arg("10")
         }
         .timeout(Duration::from_millis(500));
-        let err = ex.run(&spec, &NullSink, &CancellationToken::new()).await.unwrap_err();
+        let err = ex
+            .run(&spec, &NullSink, &CancellationToken::new())
+            .await
+            .unwrap_err();
         assert!(matches!(err, DevPilotError::Timeout { .. }));
     }
 

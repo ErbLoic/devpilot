@@ -49,7 +49,12 @@ pub fn parse_list_verbose(text: &str) -> Vec<WslDistro> {
         let version = cols[cols.len() - 1].parse().unwrap_or(0);
         let state = cols[cols.len() - 2].to_string();
         let name = cols[..cols.len() - 2].join(" ");
-        out.push(WslDistro { name, state, version, is_default });
+        out.push(WslDistro {
+            name,
+            state,
+            version,
+            is_default,
+        });
     }
     out
 }
@@ -71,8 +76,16 @@ pub async fn status() -> WslStatus {
         Ok(Ok(out)) if out.status.success() => {
             let text = decode_wsl_output(&out.stdout);
             let distributions = parse_list_verbose(&text);
-            let default = distributions.iter().find(|d| d.is_default).map(|d| d.name.clone());
-            WslStatus { installed: true, distributions, default, error: None }
+            let default = distributions
+                .iter()
+                .find(|d| d.is_default)
+                .map(|d| d.name.clone());
+            WslStatus {
+                installed: true,
+                distributions,
+                default,
+                error: None,
+            }
         }
         Ok(Ok(out)) => {
             let msg = decode_wsl_output(&out.stdout) + &decode_wsl_output(&out.stderr);
@@ -81,7 +94,13 @@ pub async fn status() -> WslStatus {
                 installed: true,
                 distributions: vec![],
                 default: None,
-                error: Some(msg.lines().next().unwrap_or("aucune distribution").trim().to_string()),
+                error: Some(
+                    msg.lines()
+                        .next()
+                        .unwrap_or("aucune distribution")
+                        .trim()
+                        .to_string(),
+                ),
             }
         }
         Ok(Err(e)) => WslStatus {

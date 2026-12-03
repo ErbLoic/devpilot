@@ -14,18 +14,40 @@ pub struct Event {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventKind {
-    Stdout { line: String },
-    Stderr { line: String },
-    StepStarted { step: String },
-    StepFinished { step: String, status: String, message: Option<String> },
-    Info { message: String },
-    Warning { message: String },
-    Exited { code: Option<i32>, duration_ms: u128 },
+    Stdout {
+        line: String,
+    },
+    Stderr {
+        line: String,
+    },
+    StepStarted {
+        step: String,
+    },
+    StepFinished {
+        step: String,
+        status: String,
+        message: Option<String>,
+    },
+    Info {
+        message: String,
+    },
+    Warning {
+        message: String,
+    },
+    Exited {
+        code: Option<i32>,
+        duration_ms: u128,
+    },
 }
 
 impl Event {
     pub fn new(run_id: impl Into<String>, source: impl Into<String>, kind: EventKind) -> Self {
-        Self { run_id: run_id.into(), at: Utc::now(), source: source.into(), kind }
+        Self {
+            run_id: run_id.into(),
+            at: Utc::now(),
+            source: source.into(),
+            kind,
+        }
     }
 }
 

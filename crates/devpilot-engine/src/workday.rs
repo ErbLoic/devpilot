@@ -77,7 +77,10 @@ pub struct WorkdayResult {
 
 impl Engine {
     pub fn workday_profiles(&self) -> Result<Vec<WorkdayProfile>> {
-        Ok(self.store().get_setting(KEY)?.unwrap_or_else(default_profiles))
+        Ok(self
+            .store()
+            .get_setting(KEY)?
+            .unwrap_or_else(default_profiles))
     }
 
     pub fn save_workday_profiles(&self, profiles: &[WorkdayProfile]) -> Result<()> {
@@ -87,8 +90,16 @@ impl Engine {
     fn profile(&self, name: Option<&str>) -> Result<WorkdayProfile> {
         let profiles = self.workday_profiles()?;
         match name {
-            Some(n) => profiles.into_iter().find(|p| p.name.eq_ignore_ascii_case(n)).ok_or_else(|| DevPilotError::InvalidConfig(format!("profil Workday inconnu : {n}"))),
-            None => profiles.into_iter().next().ok_or_else(|| DevPilotError::InvalidConfig("aucun profil Workday".into())),
+            Some(n) => profiles
+                .into_iter()
+                .find(|p| p.name.eq_ignore_ascii_case(n))
+                .ok_or_else(|| {
+                    DevPilotError::InvalidConfig(format!("profil Workday inconnu : {n}"))
+                }),
+            None => profiles
+                .into_iter()
+                .next()
+                .ok_or_else(|| DevPilotError::InvalidConfig("aucun profil Workday".into())),
         }
     }
 
@@ -96,64 +107,171 @@ impl Engine {
         if !p.projects.is_empty() {
             return Ok(p.projects.clone());
         }
-        Ok(self.list_projects(false)?.into_iter().filter(|r| r.config.workday.include).map(|r| r.slug).collect())
+        Ok(self
+            .list_projects(false)?
+            .into_iter()
+            .filter(|r| r.config.workday.include)
+            .map(|r| r.slug)
+            .collect())
     }
 
     /// Construit le workflow « Start Workday » (visible et simulable).
-    pub fn build_start_workday(&self, profile: &WorkdayProfile, projects: &[String], processes: bool) -> Result<Workflow> {
+    pub fn build_start_workday(
+        &self,
+        profile: &WorkdayProfile,
+        projects: &[String],
+        processes: bool,
+    ) -> Result<Workflow> {
         let mut steps = Vec::new();
         let mut add = |id: String, name: String, kind: StepKind, cont: bool| {
-            steps.push(Step { id, name, kind, enabled: true, parallel: false, depends_on: vec![], continue_on_error: cont, retries: 0, retry_delay_secs: None, timeout_secs: None, condition: None });
+            steps.push(Step {
+                id,
+                name,
+                kind,
+                enabled: true,
+                parallel: false,
+                depends_on: vec![],
+                continue_on_error: cont,
+                retries: 0,
+                retry_delay_secs: None,
+                timeout_secs: None,
+                condition: None,
+            });
         };
         let action = |a: &str, project: Option<&str>, params: &[(&str, &str)]| StepKind::Action {
             action: a.into(),
             project: project.map(String::from),
-            params: params.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
         };
         if profile.check_prerequisites {
-            add("prereqs".into(), "Vérifier les prérequis".into(), action("system.prereqs", None, &[]), true);
+            add(
+                "prereqs".into(),
+                "Vérifier les prérequis".into(),
+                action("system.prereqs", None, &[]),
+                true,
+            );
         }
-        let needs_docker = projects.iter().any(|s| self.project(s).map(|c| c.docker.enabled).unwrap_or(false));
+        let needs_docker = projects
+            .iter()
+            .any(|s| self.project(s).map(|c| c.docker.enabled).unwrap_or(false));
         if needs_docker {
-            let allow = if profile.start_docker_desktop { "true" } else { "false" };
-            add("docker".into(), "Docker opérationnel".into(), action("docker.ensure", None, &[("allow_start", allow)]), false);
+            let allow = if profile.start_docker_desktop {
+                "true"
+            } else {
+                "false"
+            };
+            add(
+                "docker".into(),
+                "Docker opérationnel".into(),
+                action("docker.ensure", None, &[("allow_start", allow)]),
+                false,
+            );
         }
         for slug in projects {
             let cfg = self.project(slug)?;
             if cfg.environment().is_wsl() {
-                add(format!("wsl-{slug}"), format!("Distribution WSL ({slug})"), action("wsl.start", Some(slug), &[]), false);
+                add(
+                    format!("wsl-{slug}"),
+                    format!("Distribution WSL ({slug})"),
+                    action("wsl.start", Some(slug), &[]),
+                    false,
+                );
             }
             if profile.git_status {
-                add(format!("git-{slug}"), format!("État Git ({slug})"), action("git.status", Some(slug), &[]), true);
+                add(
+                    format!("git-{slug}"),
+                    format!("État Git ({slug})"),
+                    action("git.status", Some(slug), &[]),
+                    true,
+                );
             }
             if profile.start_projects {
                 let p = if processes { "true" } else { "false" };
-                add(format!("start-{slug}"), format!("Démarrer {slug}"), action("project.start", Some(slug), &[("processes", p)]), true);
+                add(
+                    format!("start-{slug}"),
+                    format!("Démarrer {slug}"),
+                    action("project.start", Some(slug), &[("processes", p)]),
+                    true,
+                );
             }
             if profile.open_ide && cfg.workday.auto_open_ide {
-                add(format!("ide-{slug}"), format!("Ouvrir l'IDE ({slug})"), action("open.ide", Some(slug), &[]), true);
+                add(
+                    format!("ide-{slug}"),
+                    format!("Ouvrir l'IDE ({slug})"),
+                    action("open.ide", Some(slug), &[]),
+                    true,
+                );
             }
             if profile.open_browser && cfg.workday.auto_open_browser && cfg.project.url.is_some() {
-                add(format!("browser-{slug}"), format!("Ouvrir le navigateur ({slug})"), action("open.browser", Some(slug), &[]), true);
+                add(
+                    format!("browser-{slug}"),
+                    format!("Ouvrir le navigateur ({slug})"),
+                    action("open.browser", Some(slug), &[]),
+                    true,
+                );
             }
         }
-        Ok(Workflow { name: format!("Start Workday — {}", profile.name), description: String::new(), variables: BTreeMap::new(), steps })
+        Ok(Workflow {
+            name: format!("Start Workday — {}", profile.name),
+            description: String::new(),
+            variables: BTreeMap::new(),
+            steps,
+        })
     }
 
-    pub async fn start_workday(&self, profile: Option<&str>, dry_run: bool, processes: bool, cancel: &CancellationToken) -> Result<WorkdayResult> {
+    pub async fn start_workday(
+        &self,
+        profile: Option<&str>,
+        dry_run: bool,
+        processes: bool,
+        cancel: &CancellationToken,
+    ) -> Result<WorkdayResult> {
         let profile = self.profile(profile)?;
         let projects = self.workday_projects(&profile)?;
         let wf = self.build_start_workday(&profile, &projects, processes)?;
-        let session_id = if dry_run { None } else { Some(self.store().start_workday(&profile.name, &projects)?) };
-        let report = devpilot_workflow::run(&wf, self, self.sink().as_ref(), cancel, dry_run, &BTreeMap::new()).await?;
+        let session_id = if dry_run {
+            None
+        } else {
+            Some(self.store().start_workday(&profile.name, &projects)?)
+        };
+        let report = devpilot_workflow::run(
+            &wf,
+            self,
+            self.sink().as_ref(),
+            cancel,
+            dry_run,
+            &BTreeMap::new(),
+        )
+        .await?;
         if !dry_run {
-            let failed = report.steps.iter().filter(|s| matches!(s.status, devpilot_workflow::StepStatus::Failed)).count();
-            self.notify(if failed == 0 { "info" } else { "warning" }, "workday", "Start Workday terminé", &format!("{} étape(s), {failed} en échec", report.steps.len()));
+            let failed = report
+                .steps
+                .iter()
+                .filter(|s| matches!(s.status, devpilot_workflow::StepStatus::Failed))
+                .count();
+            self.notify(
+                if failed == 0 { "info" } else { "warning" },
+                "workday",
+                "Start Workday terminé",
+                &format!("{} étape(s), {failed} en échec", report.steps.len()),
+            );
         }
-        Ok(WorkdayResult { session_id, profile: profile.name, projects, report })
+        Ok(WorkdayResult {
+            session_id,
+            profile: profile.name,
+            projects,
+            report,
+        })
     }
 
-    pub async fn stop_workday(&self, dry_run: bool, cancel: &CancellationToken) -> Result<WorkdayResult> {
+    pub async fn stop_workday(
+        &self,
+        dry_run: bool,
+        cancel: &CancellationToken,
+    ) -> Result<WorkdayResult> {
         let session = self.store().current_workday()?;
         let (profile_name, projects) = match &session {
             Some(s) => (s.profile.clone(), s.projects.clone()),
@@ -163,7 +281,9 @@ impl Engine {
                 (p.name, projects)
             }
         };
-        let profile = self.profile(Some(&profile_name)).unwrap_or_else(|_| WorkdayProfile::named(&profile_name));
+        let profile = self
+            .profile(Some(&profile_name))
+            .unwrap_or_else(|_| WorkdayProfile::named(&profile_name));
         let steps = projects
             .iter()
             .map(|slug| Step {
@@ -172,7 +292,12 @@ impl Engine {
                 kind: StepKind::Action {
                     action: "project.stop".into(),
                     project: Some(slug.clone()),
-                    params: [("docker".to_string(), profile.stop_docker_services.to_string())].into_iter().collect(),
+                    params: [(
+                        "docker".to_string(),
+                        profile.stop_docker_services.to_string(),
+                    )]
+                    .into_iter()
+                    .collect(),
                 },
                 enabled: true,
                 parallel: true,
@@ -184,15 +309,37 @@ impl Engine {
                 condition: None,
             })
             .collect();
-        let wf = Workflow { name: format!("Stop Workday — {profile_name}"), description: String::new(), variables: BTreeMap::new(), steps };
-        let report = devpilot_workflow::run(&wf, self, self.sink().as_ref(), cancel, dry_run, &BTreeMap::new()).await?;
+        let wf = Workflow {
+            name: format!("Stop Workday — {profile_name}"),
+            description: String::new(),
+            variables: BTreeMap::new(),
+            steps,
+        };
+        let report = devpilot_workflow::run(
+            &wf,
+            self,
+            self.sink().as_ref(),
+            cancel,
+            dry_run,
+            &BTreeMap::new(),
+        )
+        .await?;
         if !dry_run {
             if let Some(s) = &session {
-                let summary = self.daily_report(Some(s.started_at)).await.map(|r| serde_json::to_value(r).unwrap_or_default()).unwrap_or_default();
+                let summary = self
+                    .daily_report(Some(s.started_at))
+                    .await
+                    .map(|r| serde_json::to_value(r).unwrap_or_default())
+                    .unwrap_or_default();
                 self.store().finish_workday(s.id, &summary)?;
             }
         }
-        Ok(WorkdayResult { session_id: session.map(|s| s.id), profile: profile_name, projects, report })
+        Ok(WorkdayResult {
+            session_id: session.map(|s| s.id),
+            profile: profile_name,
+            projects,
+            report,
+        })
     }
 }
 
@@ -209,10 +356,28 @@ mod tests {
         c.docker.enabled = true;
         c.workday.auto_open_ide = true;
         e.add_project(c).unwrap();
-        let r = e.start_workday(Some("Journée classique"), true, false, &CancellationToken::new()).await.unwrap();
+        let r = e
+            .start_workday(
+                Some("Journée classique"),
+                true,
+                false,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
         let ids: Vec<&str> = r.report.steps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["prereqs", "docker", "git-shop", "start-shop", "ide-shop"]);
-        assert!(e.store().current_workday().unwrap().is_none(), "aucune session en simulation");
-        assert!(r.report.steps.iter().all(|s| s.status == devpilot_workflow::StepStatus::Simulated));
+        assert_eq!(
+            ids,
+            ["prereqs", "docker", "git-shop", "start-shop", "ide-shop"]
+        );
+        assert!(
+            e.store().current_workday().unwrap().is_none(),
+            "aucune session en simulation"
+        );
+        assert!(r
+            .report
+            .steps
+            .iter()
+            .all(|s| s.status == devpilot_workflow::StepStatus::Simulated));
     }
 }

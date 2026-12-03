@@ -227,7 +227,11 @@ pub struct HealthSection {
 
 impl Default for HealthSection {
     fn default() -> Self {
-        Self { urls: vec![], tcp: vec![], timeout_seconds: default_health_timeout() }
+        Self {
+            urls: vec![],
+            tcp: vec![],
+            timeout_seconds: default_health_timeout(),
+        }
     }
 }
 
@@ -364,7 +368,9 @@ impl ProjectConfig {
     pub fn environment(&self) -> ExecEnvironment {
         match self.project.environment {
             EnvKind::Windows => ExecEnvironment::Windows,
-            EnvKind::Wsl => ExecEnvironment::Wsl { distribution: self.project.distribution.clone() },
+            EnvKind::Wsl => ExecEnvironment::Wsl {
+                distribution: self.project.distribution.clone(),
+            },
         }
     }
 
@@ -374,9 +380,9 @@ impl ProjectConfig {
         match exec {
             Execution::Project => Some(self.environment()),
             Execution::Windows => Some(ExecEnvironment::Windows),
-            Execution::Wsl => {
-                Some(ExecEnvironment::Wsl { distribution: self.project.distribution.clone() })
-            }
+            Execution::Wsl => Some(ExecEnvironment::Wsl {
+                distribution: self.project.distribution.clone(),
+            }),
             Execution::Docker => None,
         }
     }
@@ -409,7 +415,9 @@ impl ProjectConfig {
         }
         let slug = &self.project.slug;
         if slug.is_empty()
-            || !slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            || !slug
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         {
             errors.push(format!("project.slug invalide : `{slug}` (a-z, 0-9, -)"));
         }
@@ -424,7 +432,7 @@ impl ProjectConfig {
                 errors.push(format!("distribution WSL invalide : `{d}`"));
             }
         }
-        if self.project.ports.iter().any(|p| *p == 0) {
+        if self.project.ports.contains(&0) {
             errors.push("les ports doivent être compris entre 1 et 65535".into());
         }
         for url in self.health.urls.iter().chain(self.project.url.iter()) {
@@ -441,9 +449,16 @@ impl ProjectConfig {
         if self.docker.enabled && self.docker.compose_files.is_empty() {
             errors.push("docker.compose_files ne peut pas être vide".into());
         }
-        for c in self.commands.start.iter().chain(&self.commands.stop).chain(&self.commands.custom) {
+        for c in self
+            .commands
+            .start
+            .iter()
+            .chain(&self.commands.stop)
+            .chain(&self.commands.custom)
+        {
             if c.name.trim().is_empty() || c.program.trim().is_empty() {
-                errors.push("chaque commande personnalisée doit avoir un nom et un programme".into());
+                errors
+                    .push("chaque commande personnalisée doit avoir un nom et un programme".into());
             }
         }
         if errors.is_empty() {
@@ -535,7 +550,12 @@ script = "dev"
         let l = ProjectConfig::from_toml(WSL).unwrap();
         assert_eq!(l.slug(), "symfony-wsl");
         assert_eq!(l.frontend.package_manager, PackageManager::Pnpm);
-        assert_eq!(l.environment(), ExecEnvironment::Wsl { distribution: Some("Ubuntu".into()) });
+        assert_eq!(
+            l.environment(),
+            ExecEnvironment::Wsl {
+                distribution: Some("Ubuntu".into())
+            }
+        );
     }
 
     #[test]
@@ -549,7 +569,10 @@ script = "dev"
     fn rejects_invalid() {
         let bad = WIN.replace("schema_version = 1", "schema_version = 9");
         assert!(ProjectConfig::from_toml(&bad).is_err());
-        let bad = WIN.replace("environment = \"windows\"", "environment = \"windows\"\nports = [0]");
+        let bad = WIN.replace(
+            "environment = \"windows\"",
+            "environment = \"windows\"\nports = [0]",
+        );
         assert!(ProjectConfig::from_toml(&bad).is_err());
         let bad = WSL.replace("environment = \"wsl\"", "environment = \"windows\"");
         let err = ProjectConfig::from_toml(&bad).unwrap_err().to_string();

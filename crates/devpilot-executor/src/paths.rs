@@ -16,7 +16,10 @@ pub fn windows_to_wsl(path: &str) -> String {
             let mut parts = rest.splitn(2, '\\');
             let _distro = parts.next();
             let tail = parts.next().unwrap_or("");
-            return format!("/{}", tail.replace('\\', "/")).trim_end_matches('/').to_string().or_root();
+            return format!("/{}", tail.replace('\\', "/"))
+                .trim_end_matches('/')
+                .to_string()
+                .or_root();
         }
     }
     let bytes: Vec<char> = normalized.chars().collect();
@@ -41,7 +44,11 @@ pub fn wsl_to_windows(path: &str, distro: &str) -> String {
             let after: String = chars.collect();
             if d.is_ascii_alphabetic() && (after.is_empty() || after.starts_with('/')) {
                 let tail = after.replace('/', "\\");
-                let tail = if tail.is_empty() { "\\".to_string() } else { tail };
+                let tail = if tail.is_empty() {
+                    "\\".to_string()
+                } else {
+                    tail
+                };
                 return format!("{}:{}", d.to_ascii_uppercase(), tail);
             }
         }
@@ -56,7 +63,10 @@ pub fn is_linux_native(path: &str) -> bool {
 }
 
 fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
-    if s.len() >= prefix.len() && s.is_char_boundary(prefix.len()) && s[..prefix.len()].eq_ignore_ascii_case(prefix) {
+    if s.len() >= prefix.len()
+        && s.is_char_boundary(prefix.len())
+        && s[..prefix.len()].eq_ignore_ascii_case(prefix)
+    {
         Some(&s[prefix.len()..])
     } else {
         None
@@ -82,7 +92,10 @@ mod tests {
 
     #[test]
     fn drive_paths() {
-        assert_eq!(windows_to_wsl(r"C:\Dev\mon projet"), "/mnt/c/Dev/mon projet");
+        assert_eq!(
+            windows_to_wsl(r"C:\Dev\mon projet"),
+            "/mnt/c/Dev/mon projet"
+        );
         assert_eq!(windows_to_wsl(r"d:\Données\été\"), "/mnt/d/Données/été");
         assert_eq!(wsl_to_windows("/mnt/c/Dev/app", "Ubuntu"), r"C:\Dev\app");
         assert_eq!(wsl_to_windows("/mnt/c", "Ubuntu"), r"C:\");
@@ -90,9 +103,15 @@ mod tests {
 
     #[test]
     fn unc_paths() {
-        assert_eq!(windows_to_wsl(r"\\wsl.localhost\Ubuntu\home\dev\p"), "/home/dev/p");
+        assert_eq!(
+            windows_to_wsl(r"\\wsl.localhost\Ubuntu\home\dev\p"),
+            "/home/dev/p"
+        );
         assert_eq!(windows_to_wsl(r"\\wsl$\Debian\srv"), "/srv");
-        assert_eq!(wsl_to_windows("/home/dev/p", "Ubuntu"), r"\\wsl.localhost\Ubuntu\home\dev\p");
+        assert_eq!(
+            wsl_to_windows("/home/dev/p", "Ubuntu"),
+            r"\\wsl.localhost\Ubuntu\home\dev\p"
+        );
     }
 
     #[test]

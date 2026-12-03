@@ -64,7 +64,10 @@ const SEP: char = '\u{1f}';
 
 impl Git {
     pub fn new(exec: Arc<dyn CommandExecutor>, dir: impl Into<String>) -> Self {
-        Self { exec, dir: dir.into() }
+        Self {
+            exec,
+            dir: dir.into(),
+        }
     }
 
     pub fn dir(&self) -> &str {
@@ -86,7 +89,9 @@ impl Git {
     }
 
     async fn run(&self, spec: CommandSpec) -> Result<CommandOutput> {
-        self.exec.run(&spec, &NullSink, &CancellationToken::new()).await
+        self.exec
+            .run(&spec, &NullSink, &CancellationToken::new())
+            .await
     }
 
     async fn ok<I, S>(&self, args: I) -> Result<String>
@@ -98,7 +103,9 @@ impl Git {
     }
 
     pub async fn status(&self) -> Result<RepoStatus> {
-        let out = self.run(self.spec(["status", "--porcelain=v2", "--branch"])).await?;
+        let out = self
+            .run(self.spec(["status", "--porcelain=v2", "--branch"]))
+            .await?;
         if !out.success() {
             if out.stderr.contains("not a git repository") {
                 return Ok(RepoStatus::default());
@@ -137,7 +144,10 @@ impl Git {
 
     pub async fn fetch(&self) -> Result<String> {
         let out = self
-            .run(self.spec(["fetch", "--all", "--tags"]).timeout(Duration::from_secs(300)))
+            .run(
+                self.spec(["fetch", "--all", "--tags"])
+                    .timeout(Duration::from_secs(300)),
+            )
             .await?
             .into_result()?;
         Ok(out.stderr)
@@ -145,24 +155,47 @@ impl Git {
 
     /// `pull --ff-only` : jamais de merge implicite.
     pub async fn pull(&self) -> Result<String> {
-        let out = self.run(self.spec(["pull", "--ff-only"]).timeout(Duration::from_secs(300))).await?.into_result()?;
+        let out = self
+            .run(
+                self.spec(["pull", "--ff-only"])
+                    .timeout(Duration::from_secs(300)),
+            )
+            .await?
+            .into_result()?;
         Ok(out.stdout + &out.stderr)
     }
 
     /// Push sans force. Publie du code : confirmation requise.
     pub async fn push(&self, set_upstream: bool, confirmed: bool) -> Result<String> {
-        require_confirmation(Risk::Sensitive, confirmed, "pousser la branche vers le remote")?;
+        require_confirmation(
+            Risk::Sensitive,
+            confirmed,
+            "pousser la branche vers le remote",
+        )?;
         let mut args = vec!["push"];
         if set_upstream {
             args.extend(["--set-upstream", "origin", "HEAD"]);
         }
-        let out = self.run(self.spec(args).timeout(Duration::from_secs(300))).await?.into_result()?;
+        let out = self
+            .run(self.spec(args).timeout(Duration::from_secs(300)))
+            .await?
+            .into_result()?;
         Ok(out.stdout + &out.stderr)
     }
 
     pub async fn branches(&self) -> Result<Vec<BranchInfo>> {
-        let fmt = format!("--format=%(HEAD){SEP}%(refname){SEP}%(upstream:short){SEP}%(committerdate:iso8601)");
-        let out = self.ok(["for-each-ref", "--sort=-committerdate", &fmt, "refs/heads", "refs/remotes"]).await?;
+        let fmt = format!(
+            "--format=%(HEAD){SEP}%(refname){SEP}%(upstream:short){SEP}%(committerdate:iso8601)"
+        );
+        let out = self
+            .ok([
+                "for-each-ref",
+                "--sort=-committerdate",
+                &fmt,
+                "refs/heads",
+                "refs/remotes",
+            ])
+            .await?;
         Ok(out
             .lines()
             .filter_map(|l| {
@@ -173,7 +206,10 @@ impl Git {
                 let remote = p[1].starts_with("refs/remotes/");
                 Some(BranchInfo {
                     current: p[0] == "*",
-                    name: p[1].trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/").to_string(),
+                    name: p[1]
+                        .trim_start_matches("refs/heads/")
+                        .trim_start_matches("refs/remotes/")
+                        .to_string(),
                     remote,
                     upstream: (!p[2].is_empty()).then(|| p[2].to_string()),
                     last_commit_date: p[3].to_string(),
@@ -184,7 +220,11 @@ impl Git {
 
     pub async fn log(&self, limit: usize) -> Result<Vec<CommitInfo>> {
         let out = self
-            .ok(["log", &format!("-{limit}"), &format!("--format=%H{SEP}%an{SEP}%aI{SEP}%s")])
+            .ok([
+                "log",
+                &format!("-{limit}"),
+                &format!("--format=%H{SEP}%an{SEP}%aI{SEP}%s"),
+            ])
             .await?;
         Ok(parse_commits(&out))
     }
@@ -206,7 +246,12 @@ impl Git {
     }
 
     pub async fn tags(&self) -> Result<Vec<String>> {
-        Ok(self.ok(["tag", "--sort=-creatordate"]).await?.lines().map(String::from).collect())
+        Ok(self
+            .ok(["tag", "--sort=-creatordate"])
+            .await?
+            .lines()
+            .map(String::from)
+            .collect())
     }
 
     pub async fn remotes(&self) -> Result<Vec<(String, String)>> {
@@ -217,7 +262,10 @@ impl Git {
             .filter(|l| l.ends_with("(fetch)"))
             .filter_map(|l| {
                 let mut it = l.split_whitespace();
-                Some((it.next()?.to_string(), devpilot_security::redact(it.next()?)))
+                Some((
+                    it.next()?.to_string(),
+                    devpilot_security::redact(it.next()?),
+                ))
             })
             .collect())
     }
@@ -252,7 +300,11 @@ impl Git {
     /// Suppression avec `-d` (refuse si la branche n'est pas fusionnée).
     pub async fn delete_branch(&self, name: &str, confirmed: bool) -> Result<()> {
         validate_branch(name)?;
-        require_confirmation(Risk::Sensitive, confirmed, &format!("supprimer la branche {name}"))?;
+        require_confirmation(
+            Risk::Sensitive,
+            confirmed,
+            &format!("supprimer la branche {name}"),
+        )?;
         self.ok(["branch", "-d", name]).await.map(|_| ())
     }
 
@@ -270,11 +322,17 @@ impl Git {
 
     pub async fn commit(&self, message: &str, amend: bool, confirmed: bool) -> Result<String> {
         if message.trim().is_empty() {
-            return Err(DevPilotError::InvalidConfig("message de commit vide".into()));
+            return Err(DevPilotError::InvalidConfig(
+                "message de commit vide".into(),
+            ));
         }
         let mut args = vec!["commit".to_string(), "-m".into(), message.into()];
         if amend {
-            require_confirmation(Risk::Sensitive, confirmed, "réécrire le dernier commit (amend)")?;
+            require_confirmation(
+                Risk::Sensitive,
+                confirmed,
+                "réécrire le dernier commit (amend)",
+            )?;
             args.push("--amend".into());
         }
         self.ok(args).await
@@ -283,14 +341,22 @@ impl Git {
     pub async fn stash(&self, op: &str, message: Option<&str>) -> Result<String> {
         let args: Vec<String> = match op {
             "push" => {
-                let mut a = vec!["stash".to_string(), "push".into(), "--include-untracked".into()];
+                let mut a = vec![
+                    "stash".to_string(),
+                    "push".into(),
+                    "--include-untracked".into(),
+                ];
                 if let Some(m) = message {
                     a.extend(["-m".into(), m.into()]);
                 }
                 a
             }
             "pop" | "apply" | "list" => vec!["stash".into(), op.into()],
-            _ => return Err(DevPilotError::Forbidden(format!("opération stash inconnue : {op}"))),
+            _ => {
+                return Err(DevPilotError::Forbidden(format!(
+                    "opération stash inconnue : {op}"
+                )))
+            }
         };
         self.ok(args).await
     }
@@ -314,7 +380,10 @@ impl Git {
             .args(["clone", "--", url, dest])
             .env("GIT_TERMINAL_PROMPT", "0")
             .timeout(Duration::from_secs(1800));
-        exec.run(&spec, &NullSink, &CancellationToken::new()).await?.into_result().map(|_| ())
+        exec.run(&spec, &NullSink, &CancellationToken::new())
+            .await?
+            .into_result()
+            .map(|_| ())
     }
 }
 
@@ -324,9 +393,12 @@ fn validate_branch(b: &str) -> Result<()> {
         || b.contains("..")
         || b.ends_with('/')
         || b.ends_with(".lock")
-        || b.chars().any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c));
+        || b.chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c));
     if bad {
-        Err(DevPilotError::InvalidConfig(format!("nom de branche invalide : `{b}`")))
+        Err(DevPilotError::InvalidConfig(format!(
+            "nom de branche invalide : `{b}`"
+        )))
     } else {
         Ok(())
     }
@@ -352,9 +424,18 @@ pub fn parse_status(text: &str) -> RepoStatus {
                 }
             }
         } else if line.starts_with("1 ") || line.starts_with("2 ") {
-            let parts: Vec<&str> = line.splitn(if line.starts_with('1') { 9 } else { 10 }, ' ').collect();
+            let parts: Vec<&str> = line
+                .splitn(if line.starts_with('1') { 9 } else { 10 }, ' ')
+                .collect();
             let xy = parts.get(1).copied().unwrap_or("..");
-            let path = parts.last().copied().unwrap_or("").split('\t').next().unwrap_or("").to_string();
+            let path = parts
+                .last()
+                .copied()
+                .unwrap_or("")
+                .split('\t')
+                .next()
+                .unwrap_or("")
+                .to_string();
             let mut c = xy.chars();
             if c.next().is_some_and(|x| x != '.') {
                 st.staged += 1;
@@ -362,14 +443,23 @@ pub fn parse_status(text: &str) -> RepoStatus {
             if c.next().is_some_and(|y| y != '.') {
                 st.modified += 1;
             }
-            st.files.push(FileChange { path, code: xy.to_string() });
+            st.files.push(FileChange {
+                path,
+                code: xy.to_string(),
+            });
         } else if line.starts_with("u ") {
             st.conflicts += 1;
             let path = line.splitn(11, ' ').last().unwrap_or("").to_string();
-            st.files.push(FileChange { path, code: "UU".into() });
+            st.files.push(FileChange {
+                path,
+                code: "UU".into(),
+            });
         } else if let Some(p) = line.strip_prefix("? ") {
             st.untracked += 1;
-            st.files.push(FileChange { path: p.to_string(), code: "??".into() });
+            st.files.push(FileChange {
+                path: p.to_string(),
+                code: "??".into(),
+            });
         }
     }
     st.clean = st.staged + st.modified + st.untracked + st.conflicts == 0;
@@ -420,11 +510,16 @@ mod tests {
             eprintln!("git absent : test ignoré");
             return;
         }
-        let dir = tempfile::Builder::new().prefix("dépôt test ").tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("dépôt test ")
+            .tempdir()
+            .unwrap();
         let d = dir.path().to_string_lossy().into_owned();
         let git = Git::new(Arc::new(WindowsExecutor::default()), d.clone());
         git.ok(["init", "-q", "-b", "main"]).await.unwrap();
-        git.ok(["config", "user.email", "test@example.invalid"]).await.unwrap();
+        git.ok(["config", "user.email", "test@example.invalid"])
+            .await
+            .unwrap();
         git.ok(["config", "user.name", "Test"]).await.unwrap();
         git.ok(["config", "commit.gpgsign", "false"]).await.unwrap();
         std::fs::write(dir.path().join("fichier é.txt"), "x").unwrap();
@@ -432,7 +527,10 @@ mod tests {
         assert!(st.is_repo && st.untracked == 1);
         git.stage(&["fichier é.txt".into()]).await.unwrap();
         git.commit("premier commit", false, false).await.unwrap();
-        assert!(git.commit("x", true, false).await.is_err(), "amend sans confirmation");
+        assert!(
+            git.commit("x", true, false).await.is_err(),
+            "amend sans confirmation"
+        );
         git.create_branch("feature/1-test", None).await.unwrap();
         let st = git.status().await.unwrap();
         assert!(st.clean);
@@ -440,11 +538,18 @@ mod tests {
         assert_eq!(st.last_commit.unwrap().subject, "premier commit");
         assert_eq!(git.branches().await.unwrap().len(), 2);
         let not_repo = tempfile::tempdir().unwrap();
-        let g2 = Git::new(Arc::new(WindowsExecutor::default()), not_repo.path().to_string_lossy());
+        let g2 = Git::new(
+            Arc::new(WindowsExecutor::default()),
+            not_repo.path().to_string_lossy(),
+        );
         assert!(!g2.status().await.unwrap().is_repo);
     }
 
     fn which_git() -> Option<()> {
-        std::process::Command::new("git").arg("--version").output().ok().map(|_| ())
+        std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .ok()
+            .map(|_| ())
     }
 }

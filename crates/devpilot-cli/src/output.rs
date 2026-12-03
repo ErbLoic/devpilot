@@ -40,8 +40,12 @@ impl Out {
     pub fn status_badge(&self, status: &str) -> String {
         match status {
             "ok" | "running" | "healthy" | "success" => self.ok(status),
-            "warning" | "skipped" | "simulated" | "paused" | "pending" | "manual" => self.warn(status),
-            "error" | "failed" | "exited" | "dead" | "unhealthy" | "cancelled" | "canceled" => self.err(status),
+            "warning" | "skipped" | "simulated" | "paused" | "pending" | "manual" => {
+                self.warn(status)
+            }
+            "error" | "failed" | "exited" | "dead" | "unhealthy" | "cancelled" | "canceled" => {
+                self.err(status)
+            }
             other => other.to_string(),
         }
     }
@@ -49,7 +53,10 @@ impl Out {
     /// Écrit le résultat : JSON brut ou rendu texte fourni.
     pub fn result<T: Serialize>(&self, value: &T, human: impl FnOnce() -> String) {
         if self.json {
-            println!("{}", serde_json::to_string_pretty(value).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(value).unwrap_or_default()
+            );
         } else if !self.quiet {
             let s = human();
             if !s.is_empty() {
@@ -143,8 +150,17 @@ impl EventSink for CliSink {
             EventKind::StepStarted { step } => format!("{} {}", self.out.dim("›"), step),
             // Le récapitulatif final reprend ces lignes : affichées seulement en --verbose.
             EventKind::StepFinished { .. } if !self.out.verbose => return,
-            EventKind::StepFinished { step, status, message } => {
-                format!("  {} {} {}", self.out.status_badge(status), step, self.out.dim(message.as_deref().unwrap_or("")))
+            EventKind::StepFinished {
+                step,
+                status,
+                message,
+            } => {
+                format!(
+                    "  {} {} {}",
+                    self.out.status_badge(status),
+                    step,
+                    self.out.dim(message.as_deref().unwrap_or(""))
+                )
             }
             EventKind::Warning { message } => self.out.warn(message),
             EventKind::Info { message } => message.clone(),

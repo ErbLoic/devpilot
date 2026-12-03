@@ -63,7 +63,10 @@ impl Compose {
         if let Some(n) = &self.project_name {
             s = s.args(["-p", n.as_str()]);
         }
-        s.args(args).cwd(self.dir.clone()).timeout(Duration::from_secs(1800)).label("docker compose")
+        s.args(args)
+            .cwd(self.dir.clone())
+            .timeout(Duration::from_secs(1800))
+            .label("docker compose")
     }
 
     fn validate_services(services: &[String]) -> Result<()> {
@@ -73,13 +76,24 @@ impl Compose {
         Ok(())
     }
 
-    async fn stream(&self, spec: CommandSpec, sink: &dyn EventSink, cancel: &CancellationToken) -> Result<CommandOutput> {
+    async fn stream(
+        &self,
+        spec: CommandSpec,
+        sink: &dyn EventSink,
+        cancel: &CancellationToken,
+    ) -> Result<CommandOutput> {
         let out = self.docker.executor().run(&spec, sink, cancel).await?;
         out.into_result()
     }
 
     /// `up -d` (arrière-plan), avec `--build` optionnel pour un rebuild ciblé.
-    pub async fn up(&self, services: &[String], build: bool, sink: &dyn EventSink, cancel: &CancellationToken) -> Result<CommandOutput> {
+    pub async fn up(
+        &self,
+        services: &[String],
+        build: bool,
+        sink: &dyn EventSink,
+        cancel: &CancellationToken,
+    ) -> Result<CommandOutput> {
         Self::validate_services(services)?;
         let mut args = vec!["up".to_string(), "-d".into(), "--remove-orphans".into()];
         if build {
@@ -90,13 +104,25 @@ impl Compose {
     }
 
     /// `down` sans `-v` : les volumes sont toujours conservés.
-    pub async fn down(&self, sink: &dyn EventSink, cancel: &CancellationToken) -> Result<CommandOutput> {
+    pub async fn down(
+        &self,
+        sink: &dyn EventSink,
+        cancel: &CancellationToken,
+    ) -> Result<CommandOutput> {
         self.stream(self.spec(["down"]), sink, cancel).await
     }
 
-    pub async fn simple(&self, verb: &str, services: &[String], sink: &dyn EventSink, cancel: &CancellationToken) -> Result<CommandOutput> {
+    pub async fn simple(
+        &self,
+        verb: &str,
+        services: &[String],
+        sink: &dyn EventSink,
+        cancel: &CancellationToken,
+    ) -> Result<CommandOutput> {
         if !["start", "stop", "restart", "pull", "build"].contains(&verb) {
-            return Err(DevPilotError::Forbidden(format!("action compose inconnue : {verb}")));
+            return Err(DevPilotError::Forbidden(format!(
+                "action compose inconnue : {verb}"
+            )));
         }
         Self::validate_services(services)?;
         let mut args = vec![verb.to_string()];
@@ -105,7 +131,13 @@ impl Compose {
     }
 
     pub async fn ps(&self) -> Result<Vec<ComposeService>> {
-        let out = self.docker.run(self.spec(["ps", "--all", "--format", "json"]).timeout(Duration::from_secs(60))).await?;
+        let out = self
+            .docker
+            .run(
+                self.spec(["ps", "--all", "--format", "json"])
+                    .timeout(Duration::from_secs(60)),
+            )
+            .await?;
         let out = out.into_result()?;
         let raw: Vec<serde_json::Value> = parse_json_lines(&out.stdout);
         Ok(raw
@@ -130,7 +162,13 @@ impl Compose {
 
     /// Configuration résolue (`compose config --format json`) : services et dépendances.
     pub async fn config(&self) -> Result<serde_json::Value> {
-        let out = self.docker.run(self.spec(["config", "--format", "json"]).timeout(Duration::from_secs(60))).await?;
+        let out = self
+            .docker
+            .run(
+                self.spec(["config", "--format", "json"])
+                    .timeout(Duration::from_secs(60)),
+            )
+            .await?;
         let out = out.into_result()?;
         Ok(serde_json::from_str(&out.stdout)?)
     }
@@ -142,15 +180,29 @@ impl Compose {
 
     pub async fn logs(&self, services: &[String], tail: usize) -> Result<String> {
         Self::validate_services(services)?;
-        let mut args = vec!["logs".to_string(), "--no-color".into(), "--tail".into(), tail.to_string()];
+        let mut args = vec![
+            "logs".to_string(),
+            "--no-color".into(),
+            "--tail".into(),
+            tail.to_string(),
+        ];
         args.extend(services.iter().cloned());
-        let out = self.docker.run(self.spec(args).timeout(Duration::from_secs(60))).await?;
+        let out = self
+            .docker
+            .run(self.spec(args).timeout(Duration::from_secs(60)))
+            .await?;
         Ok(out.into_result()?.stdout)
     }
 
     pub fn follow_logs_spec(&self, services: &[String]) -> Result<CommandSpec> {
         Self::validate_services(services)?;
-        let mut args = vec!["logs".to_string(), "--follow".into(), "--no-color".into(), "--tail".into(), "200".into()];
+        let mut args = vec![
+            "logs".to_string(),
+            "--follow".into(),
+            "--no-color".into(),
+            "--tail".into(),
+            "200".into(),
+        ];
         args.extend(services.iter().cloned());
         Ok(self.spec(args).timeout(Duration::from_secs(u64::MAX / 4)))
     }
@@ -165,16 +217,24 @@ impl Compose {
 }
 
 pub fn dependencies_from_config(cfg: &serde_json::Value) -> Vec<ServiceDependency> {
-    let Some(services) = cfg.get("services").and_then(|s| s.as_object()) else { return vec![] };
+    let Some(services) = cfg.get("services").and_then(|s| s.as_object()) else {
+        return vec![];
+    };
     let mut out: Vec<ServiceDependency> = services
         .iter()
         .map(|(name, def)| {
             let depends_on = match def.get("depends_on") {
                 Some(serde_json::Value::Object(m)) => m.keys().cloned().collect(),
-                Some(serde_json::Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+                Some(serde_json::Value::Array(a)) => a
+                    .iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect(),
                 _ => vec![],
             };
-            ServiceDependency { service: name.clone(), depends_on }
+            ServiceDependency {
+                service: name.clone(),
+                depends_on,
+            }
         })
         .collect();
     out.sort_by(|a, b| a.service.cmp(&b.service));
@@ -188,13 +248,34 @@ mod tests {
 
     #[test]
     fn compose_command_is_structured() {
-        let d = Docker::new(Arc::new(devpilot_executor::WindowsExecutor::default()), Some("default".into()));
-        let c = d.compose(r"C:\Dev\shop", &["compose.yaml".into(), "compose.override.yaml".into()], &["debug".into()], None);
+        let d = Docker::new(
+            Arc::new(devpilot_executor::WindowsExecutor::default()),
+            Some("default".into()),
+        );
+        let c = d.compose(
+            r"C:\Dev\shop",
+            &["compose.yaml".into(), "compose.override.yaml".into()],
+            &["debug".into()],
+            None,
+        );
         let s = c.spec(["up", "-d", "php"]);
         assert_eq!(s.program, "docker");
         assert_eq!(
             s.args,
-            ["--context", "default", "compose", "-f", "compose.yaml", "-f", "compose.override.yaml", "--profile", "debug", "up", "-d", "php"]
+            [
+                "--context",
+                "default",
+                "compose",
+                "-f",
+                "compose.yaml",
+                "-f",
+                "compose.override.yaml",
+                "--profile",
+                "debug",
+                "up",
+                "-d",
+                "php"
+            ]
         );
         assert_eq!(s.cwd.as_deref(), Some(r"C:\Dev\shop"));
     }

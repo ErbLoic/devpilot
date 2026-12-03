@@ -65,7 +65,12 @@ const MARKERS: &[&str] = &[
 /// Analyse un dossier. `fs_path` doit être accessible depuis Windows (chemin local
 /// ou `\\wsl.localhost\…`). `config_path` est le chemin enregistré dans la
 /// configuration (peut être un chemin Linux pour un projet WSL).
-pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribution: Option<String>) -> Result<Detection> {
+pub fn detect_project(
+    fs_path: &Path,
+    config_path: &str,
+    env: EnvKind,
+    distribution: Option<String>,
+) -> Result<Detection> {
     if !fs_path.is_dir() {
         return Err(DevPilotError::InvalidConfig(format!(
             "dossier introuvable : {}",
@@ -73,7 +78,11 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
         )));
     }
     let has = |f: &str| fs_path.join(f).exists();
-    let markers: Vec<String> = MARKERS.iter().filter(|m| has(m)).map(|m| m.to_string()).collect();
+    let markers: Vec<String> = MARKERS
+        .iter()
+        .filter(|m| has(m))
+        .map(|m| m.to_string())
+        .collect();
 
     let name = fs_path
         .file_name()
@@ -92,7 +101,10 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
             if let Some(php) = req.get("php").and_then(|v| v.as_str()) {
                 cfg.project.php_version = Some(php.to_string());
             }
-            if req.keys().any(|k| k.starts_with("symfony/framework-bundle")) {
+            if req
+                .keys()
+                .any(|k| k.starts_with("symfony/framework-bundle"))
+            {
                 is_symfony = true;
             }
             if req.contains_key("symfony/messenger") {
@@ -156,7 +168,11 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
     if let Some(main) = compose_files.first() {
         cfg.docker.enabled = true;
         cfg.docker.compose_files = vec![main.clone()];
-        for o in ["compose.override.yaml", "compose.override.yml", "docker-compose.override.yml"] {
+        for o in [
+            "compose.override.yaml",
+            "compose.override.yml",
+            "docker-compose.override.yml",
+        ] {
             if has(o) {
                 cfg.docker.compose_files.push(o.to_string());
             }
@@ -188,7 +204,9 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
         }
     } else if cfg.symfony.enabled {
         cfg.symfony.use_symfony_server = true;
-        cfg.project.url.get_or_insert_with(|| "https://127.0.0.1:8000".into());
+        cfg.project
+            .url
+            .get_or_insert_with(|| "https://127.0.0.1:8000".into());
         notes.push("Aucun fichier Compose : démarrage via `symfony server:start` proposé.".into());
     }
 
@@ -215,7 +233,9 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
     }
     if cfg.messenger.enabled && cfg.messenger.transports.is_empty() {
         cfg.messenger.transports = vec!["async".into()];
-        notes.push("Transport Messenger `async` supposé : vérifiez config/packages/messenger.yaml.".into());
+        notes.push(
+            "Transport Messenger `async` supposé : vérifiez config/packages/messenger.yaml.".into(),
+        );
     }
 
     // --- Qualité --------------------------------------------------------------
@@ -224,7 +244,10 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
         ("phpunit", &["phpunit.xml", "phpunit.xml.dist"]),
         ("phpstan", &["phpstan.neon", "phpstan.neon.dist"]),
         ("psalm", &["psalm.xml"]),
-        ("php-cs-fixer", &[".php-cs-fixer.php", ".php-cs-fixer.dist.php"]),
+        (
+            "php-cs-fixer",
+            &[".php-cs-fixer.php", ".php-cs-fixer.dist.php"],
+        ),
         ("phpcs", &["phpcs.xml", "phpcs.xml.dist"]),
         ("rector", &["rector.php"]),
         ("eslint", &["eslint.config.js", ".eslintrc.json"]),
@@ -244,7 +267,12 @@ pub fn detect_project(fs_path: &Path, config_path: &str, env: EnvKind, distribut
     }
     if let Some(url) = cfg.project.url.clone() {
         cfg.health.urls = vec![url];
-    } else if let Some(p) = cfg.project.ports.iter().find(|p| [80, 8000, 8080, 443].contains(*p)) {
+    } else if let Some(p) = cfg
+        .project
+        .ports
+        .iter()
+        .find(|p| [80, 8000, 8080, 443].contains(*p))
+    {
         let scheme = if *p == 443 { "https" } else { "http" };
         let url = if [80, 443].contains(p) {
             format!("{scheme}://localhost")
@@ -293,7 +321,8 @@ pub fn parse_compose(text: &str) -> (Vec<String>, Vec<u16>) {
     let mut ports = Vec::new();
     let mut in_services = false;
     let mut svc_indent: Option<usize> = None;
-    let port_re = regex::Regex::new(r#"^\s*-\s*["']?(?:[\d.]+:)?(?:\$\{[^}]*:-)?(\d{1,5})\}?:\d+"#).unwrap();
+    let port_re =
+        regex::Regex::new(r#"^\s*-\s*["']?(?:[\d.]+:)?(?:\$\{[^}]*:-)?(\d{1,5})\}?:\d+"#).unwrap();
     for line in text.lines() {
         if line.trim().is_empty() || line.trim_start().starts_with('#') {
             continue;
@@ -352,7 +381,10 @@ volumes:
 
     #[test]
     fn detects_symfony_docker_project() {
-        let dir = tempfile::Builder::new().prefix("projet été ").tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("projet été ")
+            .tempdir()
+            .unwrap();
         let p = dir.path();
         std::fs::write(
             p.join("composer.json"),
@@ -361,10 +393,22 @@ volumes:
         .unwrap();
         std::fs::create_dir(p.join("bin")).unwrap();
         std::fs::write(p.join("bin/console"), "#!/usr/bin/env php").unwrap();
-        std::fs::write(p.join("compose.yaml"), "services:\n  php:\n    ports:\n      - \"8080:80\"\n  database:\n    image: x\n").unwrap();
-        std::fs::write(p.join("package.json"), r#"{"scripts":{"dev":"vite","build":"vite build"}}"#).unwrap();
+        std::fs::write(
+            p.join("compose.yaml"),
+            "services:\n  php:\n    ports:\n      - \"8080:80\"\n  database:\n    image: x\n",
+        )
+        .unwrap();
+        std::fs::write(
+            p.join("package.json"),
+            r#"{"scripts":{"dev":"vite","build":"vite build"}}"#,
+        )
+        .unwrap();
         std::fs::write(p.join("pnpm-lock.yaml"), "").unwrap();
-        std::fs::write(p.join(".env"), "APP_SECRET=ne-pas-lire\nMESSENGER_TRANSPORT_DSN=doctrine://default\n").unwrap();
+        std::fs::write(
+            p.join(".env"),
+            "APP_SECRET=ne-pas-lire\nMESSENGER_TRANSPORT_DSN=doctrine://default\n",
+        )
+        .unwrap();
         std::fs::write(p.join("phpstan.neon"), "").unwrap();
 
         let d = detect_project(p, &p.to_string_lossy(), EnvKind::Windows, None).unwrap();

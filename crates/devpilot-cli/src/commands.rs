@@ -24,7 +24,8 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn project(&self, explicit: Option<&String>) -> Result<ProjectConfig> {
-        self.e.resolve_project(explicit.or(self.g.project.as_ref()).map(|s| s.as_str()))
+        self.e
+            .resolve_project(explicit.or(self.g.project.as_ref()).map(|s| s.as_str()))
     }
 
     /// Exécute `f(confirmé)` ; si une confirmation est requise, la demande
@@ -57,7 +58,12 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
             c2.cancel();
         }
     });
-    let ctx = Ctx { e, g: &cli.global, out, cancel };
+    let ctx = Ctx {
+        e,
+        g: &cli.global,
+        out,
+        cancel,
+    };
     match &cli.cmd {
         Cmd::Gui => gui(&ctx),
         Cmd::Status => status(&ctx).await,
@@ -68,15 +74,22 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         Cmd::Symfony(s) => symfony(&ctx, s).await,
         Cmd::Composer { sub, args } => {
             let cfg = ctx.project(None)?;
-            let c = devpilot_engine::symfony::Composer { target: ctx.e.php_target(&cfg) };
-            let o = ctx.confirmed(|y| c.run(sub, args, y, ctx.e.sink().as_ref(), &ctx.cancel)).await?;
+            let c = devpilot_engine::symfony::Composer {
+                target: ctx.e.php_target(&cfg),
+            };
+            let o = ctx
+                .confirmed(|y| c.run(sub, args, y, ctx.e.sink().as_ref(), &ctx.cancel))
+                .await?;
             ctx.e.record(Some(cfg.slug()), &o);
             finish_output(&ctx, &o)
         }
         Cmd::Php => {
             let cfg = ctx.project(None)?;
-            let json = std::fs::read_to_string(Engine::fs_path(&cfg).join("composer.json")).ok().and_then(|t| serde_json::from_str(&t).ok());
-            let info = devpilot_engine::symfony::php_info(&ctx.e.php_target(&cfg), json.as_ref()).await?;
+            let json = std::fs::read_to_string(Engine::fs_path(&cfg).join("composer.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok());
+            let info =
+                devpilot_engine::symfony::php_info(&ctx.e.php_target(&cfg), json.as_ref()).await?;
             out.result(&info, || {
                 format!(
                     "PHP {}\nBinaire : {}\nExtensions ({}) : {}\nManquantes : {}",
@@ -84,7 +97,11 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
                     info.binary.clone().unwrap_or_default(),
                     info.extensions.len(),
                     info.extensions.join(", "),
-                    if info.missing_extensions.is_empty() { "aucune".into() } else { out.err(&info.missing_extensions.join(", ")) }
+                    if info.missing_extensions.is_empty() {
+                        "aucune".into()
+                    } else {
+                        out.err(&info.missing_extensions.join(", "))
+                    }
                 )
             });
             Ok(0)
@@ -101,19 +118,49 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         Cmd::Wsl(_) => {
             let st = devpilot_engine::executor::wsl::status().await;
             out.result(&st, || {
-                let mut s = format!("WSL : {}\n", if st.installed { out.ok("installé") } else { out.warn("non installé") });
+                let mut s = format!(
+                    "WSL : {}\n",
+                    if st.installed {
+                        out.ok("installé")
+                    } else {
+                        out.warn("non installé")
+                    }
+                );
                 if let Some(e) = &st.error {
                     s.push_str(&format!("{}\n", out.dim(e)));
                 }
-                s + &table(&["distribution", "état", "version", "défaut"], st.distributions.iter().map(|d| vec![d.name.clone(), out.status_badge(&d.state.to_lowercase()), d.version.to_string(), if d.is_default { "*".into() } else { String::new() }]).collect())
+                s + &table(
+                    &["distribution", "état", "version", "défaut"],
+                    st.distributions
+                        .iter()
+                        .map(|d| {
+                            vec![
+                                d.name.clone(),
+                                out.status_badge(&d.state.to_lowercase()),
+                                d.version.to_string(),
+                                if d.is_default {
+                                    "*".into()
+                                } else {
+                                    String::new()
+                                },
+                            ]
+                        })
+                        .collect(),
+                )
             });
             Ok(0)
         }
         Cmd::Workflow(w) => workflow(&ctx, w).await,
-        Cmd::Logs { follow, tail, services } => {
+        Cmd::Logs {
+            follow,
+            tail,
+            services,
+        } => {
             let cfg = ctx.project(None)?;
             if !cfg.docker.enabled {
-                return Err(DevPilotError::InvalidConfig("ce projet n'utilise pas Docker Compose".into()));
+                return Err(DevPilotError::InvalidConfig(
+                    "ce projet n'utilise pas Docker Compose".into(),
+                ));
             }
             let compose = ctx.e.compose_for(&cfg);
             if *follow {
@@ -125,7 +172,9 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
                 }
             } else {
                 let text = compose.logs(services, *tail).await?;
-                out.result(&serde_json::json!({ "logs": text }), || devpilot_engine::security::redact(&text));
+                out.result(&serde_json::json!({ "logs": text }), || {
+                    devpilot_engine::security::redact(&text)
+                });
                 Ok(0)
             }
         }
@@ -133,7 +182,9 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
             let since = days.map(|d| chrono::Utc::now() - chrono::Duration::days(d));
             let r = ctx.e.daily_report(since).await?;
             match (format, out.json) {
-                (_, true) | (ReportFormat::Json, _) => println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default()),
+                (_, true) | (ReportFormat::Json, _) => {
+                    println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default())
+                }
                 (ReportFormat::Markdown, _) => println!("{}", r.to_markdown()),
                 (ReportFormat::Text, _) => println!("{}", r.to_text()),
             }
@@ -144,7 +195,24 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
                 ctx.e.store().mark_notifications_read(None)?;
             }
             let n = ctx.e.store().notifications(50, *unread)?;
-            out.result(&n, || table(&["date", "niveau", "source", "titre", "détail"], n.iter().map(|x| vec![x.at.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string(), out.status_badge(&x.level), x.source.clone(), x.title.clone(), x.body.clone()]).collect()));
+            out.result(&n, || {
+                table(
+                    &["date", "niveau", "source", "titre", "détail"],
+                    n.iter()
+                        .map(|x| {
+                            vec![
+                                x.at.with_timezone(&chrono::Local)
+                                    .format("%d/%m %H:%M")
+                                    .to_string(),
+                                out.status_badge(&x.level),
+                                x.source.clone(),
+                                x.title.clone(),
+                                x.body.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         Cmd::Note { text } => {
@@ -155,7 +223,21 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
         Cmd::System { processes } => {
             if *processes {
                 let p = devpilot_engine::monitor::processes(30).await;
-                out.result(&p, || table(&["pid", "nom", "cpu %", "mémoire"], p.iter().map(|x| vec![x.pid.to_string(), x.name.clone(), format!("{:.1}", x.cpu_percent), human_bytes(x.memory)]).collect()));
+                out.result(&p, || {
+                    table(
+                        &["pid", "nom", "cpu %", "mémoire"],
+                        p.iter()
+                            .map(|x| {
+                                vec![
+                                    x.pid.to_string(),
+                                    x.name.clone(),
+                                    format!("{:.1}", x.cpu_percent),
+                                    human_bytes(x.memory),
+                                ]
+                            })
+                            .collect(),
+                    )
+                });
             } else {
                 let s = devpilot_engine::monitor::snapshot().await;
                 out.result(&s, || {
@@ -169,7 +251,19 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
                         human_bytes(s.memory_total),
                         s.uptime_secs / 3600
                     );
-                    t.push_str(&table(&["disque", "libre", "total"], s.disks.iter().map(|d| vec![d.mount.clone(), human_bytes(d.available), human_bytes(d.total)]).collect()));
+                    t.push_str(&table(
+                        &["disque", "libre", "total"],
+                        s.disks
+                            .iter()
+                            .map(|d| {
+                                vec![
+                                    d.mount.clone(),
+                                    human_bytes(d.available),
+                                    human_bytes(d.total),
+                                ]
+                            })
+                            .collect(),
+                    ));
                     t
                 });
             }
@@ -181,16 +275,26 @@ pub async fn dispatch(cli: &Cli, out: Out) -> Result<u8> {
                 None => {
                     let dir = ctx.e.paths().backups_dir();
                     std::fs::create_dir_all(&dir)?;
-                    dir.join(format!("devpilot-{}.db", chrono::Local::now().format("%Y%m%d-%H%M%S")))
+                    dir.join(format!(
+                        "devpilot-{}.db",
+                        chrono::Local::now().format("%Y%m%d-%H%M%S")
+                    ))
                 }
             };
             ctx.e.store().backup_to(&dest)?;
-            out.result(&serde_json::json!({ "backup": dest }), || format!("Sauvegarde : {}", dest.display()));
+            out.result(&serde_json::json!({ "backup": dest }), || {
+                format!("Sauvegarde : {}", dest.display())
+            });
             Ok(0)
         }
         Cmd::Completions { shell } => {
             use clap::CommandFactory;
-            clap_complete::generate(*shell, &mut Cli::command(), "devpilot", &mut std::io::stdout());
+            clap_complete::generate(
+                *shell,
+                &mut Cli::command(),
+                "devpilot",
+                &mut std::io::stdout(),
+            );
             Ok(0)
         }
     }
@@ -206,8 +310,19 @@ fn finish_output(ctx: &Ctx<'_>, o: &devpilot_engine::executor::CommandOutput) ->
 fn gui(ctx: &Ctx) -> Result<u8> {
     let exe = std::env::current_exe()?;
     let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    let candidates = [dir.join("DevPilot.exe"), dir.join("..").join("DevPilot.exe"), dir.join("devpilot-desktop.exe")];
-    let gui = candidates.iter().find(|p| p.exists()).ok_or_else(|| DevPilotError::ToolNotFound { tool: "DevPilot.exe".into(), env: dir.display().to_string() })?;
+    let candidates = [
+        dir.join("DevPilot.exe"),
+        dir.join("..").join("DevPilot.exe"),
+        dir.join("devpilot-desktop.exe"),
+    ];
+    let gui =
+        candidates
+            .iter()
+            .find(|p| p.exists())
+            .ok_or_else(|| DevPilotError::ToolNotFound {
+                tool: "DevPilot.exe".into(),
+                env: dir.display().to_string(),
+            })?;
     std::process::Command::new(gui).spawn()?;
     ctx.out.info("DevPilot lancé.");
     Ok(0)
@@ -269,29 +384,54 @@ fn print_lifecycle(ctx: &Ctx<'_>, reports: &[LifecycleReport]) -> u8 {
         reports
             .iter()
             .map(|r| {
-                let mut s = format!("{} {} {}\n", out.bold(&r.action), r.project, if r.dry_run { out.warn("(simulation)") } else { String::new() });
+                let mut s = format!(
+                    "{} {} {}\n",
+                    out.bold(&r.action),
+                    r.project,
+                    if r.dry_run {
+                        out.warn("(simulation)")
+                    } else {
+                        String::new()
+                    }
+                );
                 for st in &r.steps {
-                    s.push_str(&format!("  {:<10} {:<28} {}\n", out.status_badge(&st.status), st.step, out.dim(&st.message)));
+                    s.push_str(&format!(
+                        "  {:<10} {:<28} {}\n",
+                        out.status_badge(&st.status),
+                        st.step,
+                        out.dim(&st.message)
+                    ));
                 }
                 s
             })
             .collect::<Vec<_>>()
             .join("\n")
     });
-    if reports.iter().all(|r| r.success) { 0 } else { 5 }
+    if reports.iter().all(|r| r.success) {
+        0
+    } else {
+        5
+    }
 }
 
 async fn doctor(ctx: &Ctx<'_>, slug: Option<&String>, fix: Option<&String>) -> Result<u8> {
     let cfg = ctx.project(slug)?;
     if let Some(f) = fix {
-        let msg = ctx.confirmed(|y| ctx.e.run_fix(cfg.slug(), f, y, &ctx.cancel)).await?;
+        let msg = ctx
+            .confirmed(|y| ctx.e.run_fix(cfg.slug(), f, y, &ctx.cancel))
+            .await?;
         ctx.out.info(&msg);
         return Ok(0);
     }
     let r = ctx.e.doctor(cfg.slug()).await?;
     let out = ctx.out;
     out.result(&r, || {
-        let mut s = format!("{} {} ({})\n\n", out.bold("Project Doctor —"), r.project, r.environment);
+        let mut s = format!(
+            "{} {} ({})\n\n",
+            out.bold("Project Doctor —"),
+            r.project,
+            r.environment
+        );
         for c in &r.checks {
             let badge = match c.status {
                 CheckStatus::Ok => out.ok("OK     "),
@@ -308,11 +448,18 @@ async fn doctor(ctx: &Ctx<'_>, slug: Option<&String>, fix: Option<&String>) -> R
                     s.push_str(&format!("        {} {sol}\n", out.dim("solution :")));
                 }
                 if let Some(f) = &c.fix {
-                    s.push_str(&format!("        {} devpilot project doctor {} --fix {f}\n", out.dim("correction :"), r.project));
+                    s.push_str(&format!(
+                        "        {} devpilot project doctor {} --fix {f}\n",
+                        out.dim("correction :"),
+                        r.project
+                    ));
                 }
             }
         }
-        s.push_str(&format!("\n{} erreur(s), {} avertissement(s)\n", r.errors, r.warnings));
+        s.push_str(&format!(
+            "\n{} erreur(s), {} avertissement(s)\n",
+            r.errors, r.warnings
+        ));
         s
     });
     Ok(if r.errors > 0 { 1 } else { 0 })
@@ -335,7 +482,13 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
                                 c.project.name.clone(),
                                 c.environment().label(),
                                 c.project.tags.join(","),
-                                if p.archived { out.dim("archivé") } else if running.contains(&p.slug) { out.ok("démarré") } else { out.dim("arrêté") },
+                                if p.archived {
+                                    out.dim("archivé")
+                                } else if running.contains(&p.slug) {
+                                    out.ok("démarré")
+                                } else {
+                                    out.dim("arrêté")
+                                },
                                 c.project.path.clone(),
                             ]
                         })
@@ -345,7 +498,11 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             Ok(0)
         }
         ProjectCmd::Scan { path, wsl } => {
-            let env = if wsl.is_some() { EnvKind::Wsl } else { EnvKind::Windows };
+            let env = if wsl.is_some() {
+                EnvKind::Wsl
+            } else {
+                EnvKind::Windows
+            };
             let d = ctx.e.scan(path, env, wsl.clone())?;
             out.result(&d, || {
                 format!(
@@ -362,7 +519,11 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             Ok(0)
         }
         ProjectCmd::Add { path, name, wsl } => {
-            let env = if wsl.is_some() { EnvKind::Wsl } else { EnvKind::Windows };
+            let env = if wsl.is_some() {
+                EnvKind::Wsl
+            } else {
+                EnvKind::Windows
+            };
             let d = ctx.e.scan(path, env, wsl.clone())?;
             let mut cfg = d.proposal;
             if let Some(n) = name {
@@ -370,16 +531,32 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
                 cfg.project.slug = devpilot_engine::core::slugify(n);
             }
             if !out.json && !out.quiet {
-                println!("{}\n{}", out.bold("Configuration détectée :"), cfg.to_toml()?);
+                println!(
+                    "{}\n{}",
+                    out.bold("Configuration détectée :"),
+                    cfg.to_toml()?
+                );
                 for n in &d.notes {
                     println!("{} {n}", out.warn("•"));
                 }
             }
-            if !confirm(&format!("Enregistrer le projet `{}` ?", cfg.slug()), ctx.g.yes) {
-                return Err(DevPilotError::ConfirmationRequired("ajout du projet".into()));
+            if !confirm(
+                &format!("Enregistrer le projet `{}` ?", cfg.slug()),
+                ctx.g.yes,
+            ) {
+                return Err(DevPilotError::ConfirmationRequired(
+                    "ajout du projet".into(),
+                ));
             }
             let cfg = ctx.e.add_project(cfg)?;
-            out.result(&cfg, || format!("{} projet `{}` ajouté. Modifiez-le avec `devpilot project export {}`.", out.ok("✓"), cfg.slug(), cfg.slug()));
+            out.result(&cfg, || {
+                format!(
+                    "{} projet `{}` ajouté. Modifiez-le avec `devpilot project export {}`.",
+                    out.ok("✓"),
+                    cfg.slug(),
+                    cfg.slug()
+                )
+            });
             Ok(0)
         }
         ProjectCmd::Info { slug } => {
@@ -387,9 +564,20 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             out.result(&cfg, || cfg.to_toml().unwrap_or_default());
             Ok(0)
         }
-        ProjectCmd::Start { slug, attach, build, services } => {
+        ProjectCmd::Start {
+            slug,
+            attach,
+            build,
+            services,
+        } => {
             let cfg = ctx.project(slug.as_ref())?;
-            let opts = StartOptions { dry_run: ctx.g.dry_run, processes: *attach, services: services.clone(), build: *build, skip_health: false };
+            let opts = StartOptions {
+                dry_run: ctx.g.dry_run,
+                processes: *attach,
+                services: services.clone(),
+                build: *build,
+                skip_health: false,
+            };
             let r = ctx.e.start_project(cfg.slug(), &opts, &ctx.cancel).await?;
             let code = print_lifecycle(ctx, std::slice::from_ref(&r));
             if *attach && !ctx.g.dry_run && !ctx.e.processes().list().is_empty() {
@@ -405,12 +593,25 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
         }
         ProjectCmd::Stop { slug } => {
             let cfg = ctx.project(slug.as_ref())?;
-            let r = ctx.e.stop_project(cfg.slug(), ctx.g.dry_run, &ctx.cancel).await?;
+            let r = ctx
+                .e
+                .stop_project(cfg.slug(), ctx.g.dry_run, &ctx.cancel)
+                .await?;
             Ok(print_lifecycle(ctx, &[r]))
         }
         ProjectCmd::Restart { slug } => {
             let cfg = ctx.project(slug.as_ref())?;
-            let r = ctx.e.restart_project(cfg.slug(), &StartOptions { dry_run: ctx.g.dry_run, ..Default::default() }, &ctx.cancel).await?;
+            let r = ctx
+                .e
+                .restart_project(
+                    cfg.slug(),
+                    &StartOptions {
+                        dry_run: ctx.g.dry_run,
+                        ..Default::default()
+                    },
+                    &ctx.cancel,
+                )
+                .await?;
             Ok(print_lifecycle(ctx, &r))
         }
         ProjectCmd::Doctor { slug, fix } => doctor(ctx, slug.as_ref(), fix.as_ref()).await,
@@ -418,9 +619,15 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             let cfg = ctx.project(slug.as_ref())?;
             let msg = match with {
                 OpenTarget::Ide => format!("{} ouvert", ctx.e.open_ide(&cfg)?),
-                OpenTarget::Terminal => ctx.e.open_terminal(&cfg).map(|_| "terminal ouvert".to_string())?,
+                OpenTarget::Terminal => ctx
+                    .e
+                    .open_terminal(&cfg)
+                    .map(|_| "terminal ouvert".to_string())?,
                 OpenTarget::Browser => ctx.e.open_browser(&cfg)?,
-                OpenTarget::Folder => ctx.e.open_folder(&cfg).map(|_| "dossier ouvert".to_string())?,
+                OpenTarget::Folder => ctx
+                    .e
+                    .open_folder(&cfg)
+                    .map(|_| "dossier ouvert".to_string())?,
             };
             out.info(&msg);
             Ok(0)
@@ -438,8 +645,12 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             Ok(0)
         }
         ProjectCmd::Import { file, overwrite } => {
-            let cfg = ctx.e.import_project_file(std::path::Path::new(file), *overwrite)?;
-            out.result(&cfg, || format!("{} projet `{}` importé", out.ok("✓"), cfg.slug()));
+            let cfg = ctx
+                .e
+                .import_project_file(std::path::Path::new(file), *overwrite)?;
+            out.result(&cfg, || {
+                format!("{} projet `{}` importé", out.ok("✓"), cfg.slug())
+            });
             Ok(0)
         }
         ProjectCmd::Duplicate { slug, name } => {
@@ -449,12 +660,23 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
         }
         ProjectCmd::Archive { slug, restore } => {
             ctx.e.archive_project(slug, !restore)?;
-            out.info(if *restore { "Projet restauré." } else { "Projet archivé." });
+            out.info(if *restore {
+                "Projet restauré."
+            } else {
+                "Projet archivé."
+            });
             Ok(0)
         }
         ProjectCmd::Remove { slug } => {
-            if !confirm(&format!("Supprimer la configuration `{slug}` (les fichiers du projet sont conservés) ?"), ctx.g.yes) {
-                return Err(DevPilotError::ConfirmationRequired("suppression de la configuration".into()));
+            if !confirm(
+                &format!(
+                    "Supprimer la configuration `{slug}` (les fichiers du projet sont conservés) ?"
+                ),
+                ctx.g.yes,
+            ) {
+                return Err(DevPilotError::ConfirmationRequired(
+                    "suppression de la configuration".into(),
+                ));
             }
             ctx.e.remove_project(slug)?;
             out.info("Configuration supprimée. Aucun fichier du projet n'a été touché.");
@@ -473,19 +695,45 @@ async fn workday(ctx: &Ctx<'_>, cmd: &WorkdayCmd) -> Result<u8> {
     let out = ctx.out;
     let print = |r: &devpilot_engine::workday::WorkdayResult| {
         out.result(r, || {
-            let mut s = format!("{} {}\n", out.bold(&r.report.workflow), if r.report.dry_run { out.warn("(simulation)") } else { String::new() });
+            let mut s = format!(
+                "{} {}\n",
+                out.bold(&r.report.workflow),
+                if r.report.dry_run {
+                    out.warn("(simulation)")
+                } else {
+                    String::new()
+                }
+            );
             for st in &r.report.steps {
-                let status = serde_json::to_value(st.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-                s.push_str(&format!("  {:<10} {:<36} {}\n", out.status_badge(&status), st.name, out.dim(st.message.as_deref().unwrap_or(""))));
+                let status = serde_json::to_value(st.status)
+                    .ok()
+                    .and_then(|v| v.as_str().map(String::from))
+                    .unwrap_or_default();
+                s.push_str(&format!(
+                    "  {:<10} {:<36} {}\n",
+                    out.status_badge(&status),
+                    st.name,
+                    out.dim(st.message.as_deref().unwrap_or(""))
+                ));
             }
-            s.push_str(&format!("\nTerminé en {:.1} s\n", r.report.duration_ms as f64 / 1000.0));
+            s.push_str(&format!(
+                "\nTerminé en {:.1} s\n",
+                r.report.duration_ms as f64 / 1000.0
+            ));
             s
         });
-        if r.report.success { 0 } else { 5 }
+        if r.report.success {
+            0
+        } else {
+            5
+        }
     };
     match cmd {
         WorkdayCmd::Start { profile, attach } => {
-            let r = ctx.e.start_workday(profile.as_deref(), ctx.g.dry_run, *attach, &ctx.cancel).await?;
+            let r = ctx
+                .e
+                .start_workday(profile.as_deref(), ctx.g.dry_run, *attach, &ctx.cancel)
+                .await?;
             let code = print(&r);
             if *attach && !ctx.g.dry_run && !ctx.e.processes().list().is_empty() {
                 out.info(&out.dim("Processus attachés — Ctrl+C pour les arrêter."));
@@ -504,14 +752,38 @@ async fn workday(ctx: &Ctx<'_>, cmd: &WorkdayCmd) -> Result<u8> {
         WorkdayCmd::Status => {
             let s = ctx.e.store().current_workday()?;
             out.result(&s, || match &s {
-                Some(w) => format!("Workday « {} » en cours depuis {} — projets : {}", w.profile, w.started_at.with_timezone(&chrono::Local).format("%H:%M"), w.projects.join(", ")),
+                Some(w) => format!(
+                    "Workday « {} » en cours depuis {} — projets : {}",
+                    w.profile,
+                    w.started_at.with_timezone(&chrono::Local).format("%H:%M"),
+                    w.projects.join(", ")
+                ),
                 None => "Aucune journée en cours.".into(),
             });
             Ok(0)
         }
         WorkdayCmd::Profiles => {
             let p = ctx.e.workday_profiles()?;
-            out.result(&p, || table(&["profil", "projets", "docker auto", "ide", "navigateur"], p.iter().map(|x| vec![x.name.clone(), if x.projects.is_empty() { out.dim("(tous)") } else { x.projects.join(",") }, x.start_docker_desktop.to_string(), x.open_ide.to_string(), x.open_browser.to_string()]).collect()));
+            out.result(&p, || {
+                table(
+                    &["profil", "projets", "docker auto", "ide", "navigateur"],
+                    p.iter()
+                        .map(|x| {
+                            vec![
+                                x.name.clone(),
+                                if x.projects.is_empty() {
+                                    out.dim("(tous)")
+                                } else {
+                                    x.projects.join(",")
+                                },
+                                x.start_docker_desktop.to_string(),
+                                x.open_ide.to_string(),
+                                x.open_browser.to_string(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
     }
@@ -541,35 +813,139 @@ async fn docker(ctx: &Ctx<'_>, cmd: &DockerCmd) -> Result<u8> {
         }
         DockerCmd::Ps { all } => {
             let c = d.containers(*all).await?;
-            out.result(&c, || table(&["id", "nom", "image", "état", "santé", "ports", "compose"], c.iter().map(|x| vec![x.id.clone(), x.name.clone(), x.image.clone(), out.status_badge(&x.state), x.health.as_deref().map(|h| out.status_badge(h)).unwrap_or_default(), x.ports.clone(), x.compose_project.clone().unwrap_or_default()]).collect()));
+            out.result(&c, || {
+                table(
+                    &["id", "nom", "image", "état", "santé", "ports", "compose"],
+                    c.iter()
+                        .map(|x| {
+                            vec![
+                                x.id.clone(),
+                                x.name.clone(),
+                                x.image.clone(),
+                                out.status_badge(&x.state),
+                                x.health
+                                    .as_deref()
+                                    .map(|h| out.status_badge(h))
+                                    .unwrap_or_default(),
+                                x.ports.clone(),
+                                x.compose_project.clone().unwrap_or_default(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         DockerCmd::Stats => {
             let s = d.stats().await?;
-            out.result(&s, || table(&["nom", "cpu %", "mémoire", "mem %", "réseau"], s.iter().map(|x| vec![x.name.clone(), format!("{:.1}", x.cpu_percent), x.mem_usage.clone(), format!("{:.1}", x.mem_percent), x.net_io.clone()]).collect()));
+            out.result(&s, || {
+                table(
+                    &["nom", "cpu %", "mémoire", "mem %", "réseau"],
+                    s.iter()
+                        .map(|x| {
+                            vec![
+                                x.name.clone(),
+                                format!("{:.1}", x.cpu_percent),
+                                x.mem_usage.clone(),
+                                format!("{:.1}", x.mem_percent),
+                                x.net_io.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         DockerCmd::Images => {
             let i = d.images().await?;
-            out.result(&i, || table(&["id", "dépôt", "tag", "taille", "créée"], i.iter().map(|x| vec![x.id.clone(), x.repository.clone(), x.tag.clone(), x.size.clone(), x.created_since.clone()]).collect()));
+            out.result(&i, || {
+                table(
+                    &["id", "dépôt", "tag", "taille", "créée"],
+                    i.iter()
+                        .map(|x| {
+                            vec![
+                                x.id.clone(),
+                                x.repository.clone(),
+                                x.tag.clone(),
+                                x.size.clone(),
+                                x.created_since.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         DockerCmd::Volumes => {
             let v = d.volumes().await?;
-            out.result(&v, || table(&["nom", "driver", "projet", "utilisé", "données ?"], v.iter().map(|x| vec![x.name.clone(), x.driver.clone(), x.compose_project.clone().unwrap_or_default(), if x.in_use { "oui".into() } else { out.warn("non") }, if x.may_contain_database { out.warn("base possible") } else { String::new() }]).collect()));
+            out.result(&v, || {
+                table(
+                    &["nom", "driver", "projet", "utilisé", "données ?"],
+                    v.iter()
+                        .map(|x| {
+                            vec![
+                                x.name.clone(),
+                                x.driver.clone(),
+                                x.compose_project.clone().unwrap_or_default(),
+                                if x.in_use {
+                                    "oui".into()
+                                } else {
+                                    out.warn("non")
+                                },
+                                if x.may_contain_database {
+                                    out.warn("base possible")
+                                } else {
+                                    String::new()
+                                },
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         DockerCmd::Networks => {
             let n = d.networks().await?;
-            out.result(&n, || table(&["id", "nom", "driver", "portée"], n.iter().map(|x| vec![x.id.clone(), x.name.clone(), x.driver.clone(), x.scope.clone()]).collect()));
+            out.result(&n, || {
+                table(
+                    &["id", "nom", "driver", "portée"],
+                    n.iter()
+                        .map(|x| {
+                            vec![
+                                x.id.clone(),
+                                x.name.clone(),
+                                x.driver.clone(),
+                                x.scope.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         DockerCmd::Contexts => {
             let c = d.contexts().await?;
-            out.result(&c, || table(&["contexte", "actif", "endpoint"], c.iter().map(|x| vec![x.name.clone(), if x.current { "*".into() } else { String::new() }, x.endpoint.clone()]).collect()));
+            out.result(&c, || {
+                table(
+                    &["contexte", "actif", "endpoint"],
+                    c.iter()
+                        .map(|x| {
+                            vec![
+                                x.name.clone(),
+                                if x.current { "*".into() } else { String::new() },
+                                x.endpoint.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
-        DockerCmd::Start { id } | DockerCmd::Stop { id } | DockerCmd::Restart { id } | DockerCmd::Pause { id } | DockerCmd::Unpause { id } => {
+        DockerCmd::Start { id }
+        | DockerCmd::Stop { id }
+        | DockerCmd::Restart { id }
+        | DockerCmd::Pause { id }
+        | DockerCmd::Unpause { id } => {
             let action = match cmd {
                 DockerCmd::Start { .. } => ContainerAction::Start,
                 DockerCmd::Stop { .. } => ContainerAction::Stop,
@@ -594,7 +970,11 @@ async fn docker(ctx: &Ctx<'_>, cmd: &DockerCmd) -> Result<u8> {
         DockerCmd::Logs { id, follow, tail } => {
             if *follow {
                 let spec = d.follow_logs_spec(id, *tail)?;
-                match d.executor().run(&spec, ctx.e.sink().as_ref(), &ctx.cancel).await {
+                match d
+                    .executor()
+                    .run(&spec, ctx.e.sink().as_ref(), &ctx.cancel)
+                    .await
+                {
                     Ok(_) | Err(DevPilotError::Cancelled) => Ok(0),
                     Err(e) => Err(e),
                 }
@@ -610,7 +990,9 @@ async fn docker(ctx: &Ctx<'_>, cmd: &DockerCmd) -> Result<u8> {
             Ok(0)
         }
         DockerCmd::VolumeRm { name } => {
-            out.info(&out.warn(&format!("Suppression DÉFINITIVE du volume `{name}` et de ses données.")));
+            out.info(&out.warn(&format!(
+                "Suppression DÉFINITIVE du volume `{name}` et de ses données."
+            )));
             let typed = if ctx.g.yes {
                 Some(name.clone())
             } else {
@@ -625,10 +1007,29 @@ async fn docker(ctx: &Ctx<'_>, cmd: &DockerCmd) -> Result<u8> {
         }
         DockerCmd::Df => {
             let u = d.disk_usage().await?;
-            out.result(&u, || table(&["type", "total", "actifs", "taille", "récupérable"], u.iter().map(|x| vec![x.kind.clone(), x.total.clone(), x.active.clone(), x.size.clone(), x.reclaimable.clone()]).collect()));
+            out.result(&u, || {
+                table(
+                    &["type", "total", "actifs", "taille", "récupérable"],
+                    u.iter()
+                        .map(|x| {
+                            vec![
+                                x.kind.clone(),
+                                x.total.clone(),
+                                x.active.clone(),
+                                x.size.clone(),
+                                x.reclaimable.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
-        DockerCmd::Prune { containers, images, build_cache } => {
+        DockerCmd::Prune {
+            containers,
+            images,
+            build_cache,
+        } => {
             let mut targets = Vec::new();
             if *containers {
                 targets.push(PruneTarget::StoppedContainers);
@@ -657,8 +1058,13 @@ async fn docker(ctx: &Ctx<'_>, cmd: &DockerCmd) -> Result<u8> {
         DockerCmd::StartDesktop => {
             devpilot_engine::docker::start_desktop()?;
             out.info("Docker Desktop lancé, attente du daemon…");
-            let st = devpilot_engine::docker::wait_until_ready(&d, Duration::from_secs(180)).await?;
-            out.info(&format!("{} Docker {} opérationnel", out.ok("✓"), st.server_version.unwrap_or_default()));
+            let st =
+                devpilot_engine::docker::wait_until_ready(&d, Duration::from_secs(180)).await?;
+            out.info(&format!(
+                "{} Docker {} opérationnel",
+                out.ok("✓"),
+                st.server_version.unwrap_or_default()
+            ));
             Ok(0)
         }
         DockerCmd::Compose(c) => compose(ctx, c).await,
@@ -670,24 +1076,54 @@ async fn compose(ctx: &Ctx<'_>, cmd: &ComposeCmd) -> Result<u8> {
     let c = ctx.e.compose_for(&cfg);
     let sink = ctx.e.sink().as_ref();
     let out = ctx.out;
-    if ctx.g.dry_run && !matches!(cmd, ComposeCmd::Ps | ComposeCmd::Config | ComposeCmd::Deps | ComposeCmd::Logs { .. }) {
-        out.info(&format!("{} docker compose {:?}", out.warn("Simulation :"), c.spec(["…"]).args));
+    if ctx.g.dry_run
+        && !matches!(
+            cmd,
+            ComposeCmd::Ps | ComposeCmd::Config | ComposeCmd::Deps | ComposeCmd::Logs { .. }
+        )
+    {
+        out.info(&format!(
+            "{} docker compose {:?}",
+            out.warn("Simulation :"),
+            c.spec(["…"]).args
+        ));
         return Ok(0);
     }
     let o = match cmd {
         ComposeCmd::Up { services, build } => {
-            let s = if services.is_empty() { cfg.docker.services.clone() } else { services.clone() };
+            let s = if services.is_empty() {
+                cfg.docker.services.clone()
+            } else {
+                services.clone()
+            };
             c.up(&s, *build, sink, &ctx.cancel).await?
         }
         ComposeCmd::Down => c.down(sink, &ctx.cancel).await?,
         ComposeCmd::Start { services } => c.simple("start", services, sink, &ctx.cancel).await?,
         ComposeCmd::Stop { services } => c.simple("stop", services, sink, &ctx.cancel).await?,
-        ComposeCmd::Restart { services } => c.simple("restart", services, sink, &ctx.cancel).await?,
+        ComposeCmd::Restart { services } => {
+            c.simple("restart", services, sink, &ctx.cancel).await?
+        }
         ComposeCmd::Build { services } => c.simple("build", services, sink, &ctx.cancel).await?,
         ComposeCmd::Pull { services } => c.simple("pull", services, sink, &ctx.cancel).await?,
         ComposeCmd::Ps => {
             let s = c.ps().await?;
-            out.result(&s, || table(&["service", "conteneur", "état", "santé", "ports"], s.iter().map(|x| vec![x.service.clone(), x.name.clone(), out.status_badge(&x.state), out.status_badge(&x.health), x.publishers.join(", ")]).collect()));
+            out.result(&s, || {
+                table(
+                    &["service", "conteneur", "état", "santé", "ports"],
+                    s.iter()
+                        .map(|x| {
+                            vec![
+                                x.service.clone(),
+                                x.name.clone(),
+                                out.status_badge(&x.state),
+                                out.status_badge(&x.health),
+                                x.publishers.join(", "),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             return Ok(0);
         }
         ComposeCmd::Config => {
@@ -697,7 +1133,14 @@ async fn compose(ctx: &Ctx<'_>, cmd: &ComposeCmd) -> Result<u8> {
         }
         ComposeCmd::Deps => {
             let d = c.dependencies().await?;
-            out.result(&d, || table(&["service", "dépend de"], d.iter().map(|x| vec![x.service.clone(), x.depends_on.join(", ")]).collect()));
+            out.result(&d, || {
+                table(
+                    &["service", "dépend de"],
+                    d.iter()
+                        .map(|x| vec![x.service.clone(), x.depends_on.join(", ")])
+                        .collect(),
+                )
+            });
             return Ok(0);
         }
         ComposeCmd::Logs { services, tail } => {
@@ -721,7 +1164,9 @@ async fn symfony(ctx: &Ctx<'_>, cmd: &SymfonyCmd) -> Result<u8> {
     let sink = ctx.e.sink().as_ref();
     let (cfg, sf) = (&cfg, &sf);
     let run = |args: Vec<String>| async move {
-        let o = ctx.confirmed(|y| sf.console(&args, y, sink, &ctx.cancel)).await?;
+        let o = ctx
+            .confirmed(|y| sf.console(&args, y, sink, &ctx.cancel))
+            .await?;
         ctx.e.record(Some(cfg.slug()), &o);
         finish_output(ctx, &o)
     };
@@ -730,14 +1175,37 @@ async fn symfony(ctx: &Ctx<'_>, cmd: &SymfonyCmd) -> Result<u8> {
             let mut r = sf.routes().await?;
             if let Some(f) = filter {
                 let f = f.to_lowercase();
-                r.retain(|x| x.name.to_lowercase().contains(&f) || x.path.to_lowercase().contains(&f));
+                r.retain(|x| {
+                    x.name.to_lowercase().contains(&f) || x.path.to_lowercase().contains(&f)
+                });
             }
-            out.result(&r, || table(&["nom", "méthodes", "chemin", "contrôleur"], r.iter().map(|x| vec![x.name.clone(), x.methods.join("|"), x.path.clone(), x.controller.clone().unwrap_or_default()]).collect()));
+            out.result(&r, || {
+                table(
+                    &["nom", "méthodes", "chemin", "contrôleur"],
+                    r.iter()
+                        .map(|x| {
+                            vec![
+                                x.name.clone(),
+                                x.methods.join("|"),
+                                x.path.clone(),
+                                x.controller.clone().unwrap_or_default(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         SymfonyCmd::Commands => {
             let c = sf.commands().await?;
-            out.result(&c, || table(&["commande", "description"], c.iter().map(|x| vec![x.name.clone(), x.description.clone()]).collect()));
+            out.result(&c, || {
+                table(
+                    &["commande", "description"],
+                    c.iter()
+                        .map(|x| vec![x.name.clone(), x.description.clone()])
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         SymfonyCmd::About => {
@@ -773,7 +1241,11 @@ async fn git(ctx: &Ctx<'_>, cmd: &GitCmd) -> Result<u8> {
             let futs = projects.iter().map(|p| {
                 let g = ctx.e.git_for(&p.config);
                 async move {
-                    let f = if fetch { Some(g.fetch().await.map(|_| ()).map_err(|e| e.to_string())) } else { None };
+                    let f = if fetch {
+                        Some(g.fetch().await.map(|_| ()).map_err(|e| e.to_string()))
+                    } else {
+                        None
+                    };
                     (p.slug.clone(), g.status().await, f)
                 }
             });
@@ -781,21 +1253,45 @@ async fn git(ctx: &Ctx<'_>, cmd: &GitCmd) -> Result<u8> {
             let rows: Vec<serde_json::Value> = res.iter().map(|(s, st, f)| serde_json::json!({ "project": s, "status": st.as_ref().ok(), "error": st.as_ref().err().map(|e| e.to_string()), "fetch_error": f.as_ref().and_then(|x| x.as_ref().err()) })).collect();
             out.result(&rows, || {
                 table(
-                    &["projet", "branche", "↑", "↓", "modifs", "non suivis", "stash", "dernier commit"],
+                    &[
+                        "projet",
+                        "branche",
+                        "↑",
+                        "↓",
+                        "modifs",
+                        "non suivis",
+                        "stash",
+                        "dernier commit",
+                    ],
                     res.iter()
                         .map(|(s, st, f)| match st {
                             Ok(st) if st.is_repo => vec![
                                 s.clone(),
                                 st.branch.clone().unwrap_or_else(|| "détachée".into()),
                                 st.ahead.to_string(),
-                                if st.behind > 0 { out.warn(&st.behind.to_string()) } else { "0".into() },
-                                if st.conflicts > 0 { out.err(&format!("{} conflit(s)", st.conflicts)) } else { (st.modified + st.staged).to_string() },
+                                if st.behind > 0 {
+                                    out.warn(&st.behind.to_string())
+                                } else {
+                                    "0".into()
+                                },
+                                if st.conflicts > 0 {
+                                    out.err(&format!("{} conflit(s)", st.conflicts))
+                                } else {
+                                    (st.modified + st.staged).to_string()
+                                },
                                 st.untracked.to_string(),
                                 st.stashes.to_string(),
-                                st.last_commit.as_ref().map(|c| c.subject.chars().take(40).collect()).unwrap_or_default(),
+                                st.last_commit
+                                    .as_ref()
+                                    .map(|c| c.subject.chars().take(40).collect())
+                                    .unwrap_or_default(),
                             ]
                             .into_iter()
-                            .chain(f.as_ref().and_then(|x| x.as_ref().err()).map(|e| out.err(e)))
+                            .chain(
+                                f.as_ref()
+                                    .and_then(|x| x.as_ref().err())
+                                    .map(|e| out.err(e)),
+                            )
                             .collect(),
                             Ok(_) => vec![s.clone(), out.dim("pas un dépôt")],
                             Err(e) => vec![s.clone(), out.err(&e.to_string())],
@@ -818,7 +1314,10 @@ async fn git(ctx: &Ctx<'_>, cmd: &GitCmd) -> Result<u8> {
                             st.branch.clone().unwrap_or_else(|| "HEAD détachée".into()),
                             st.ahead,
                             st.behind,
-                            st.upstream.as_ref().map(|u| out.dim(&format!(" ({u})"))).unwrap_or_default()
+                            st.upstream
+                                .as_ref()
+                                .map(|u| out.dim(&format!(" ({u})")))
+                                .unwrap_or_default()
                         );
                         for f in &st.files {
                             s.push_str(&format!("  {} {}\n", out.warn(&f.code), f.path));
@@ -831,19 +1330,57 @@ async fn git(ctx: &Ctx<'_>, cmd: &GitCmd) -> Result<u8> {
                 }
                 GitCmd::Fetch { .. } => out.info(&g.fetch().await?),
                 GitCmd::Pull => out.info(&g.pull().await?),
-                GitCmd::Push { set_upstream } => out.info(&ctx.confirmed(|y| g.push(*set_upstream, y)).await?),
+                GitCmd::Push { set_upstream } => {
+                    out.info(&ctx.confirmed(|y| g.push(*set_upstream, y)).await?)
+                }
                 GitCmd::Branches => {
                     let b = g.branches().await?;
-                    out.result(&b, || table(&["", "branche", "upstream", "dernier commit"], b.iter().map(|x| vec![if x.current { "*".into() } else { String::new() }, if x.remote { out.dim(&x.name) } else { x.name.clone() }, x.upstream.clone().unwrap_or_default(), x.last_commit_date.clone()]).collect()));
+                    out.result(&b, || {
+                        table(
+                            &["", "branche", "upstream", "dernier commit"],
+                            b.iter()
+                                .map(|x| {
+                                    vec![
+                                        if x.current { "*".into() } else { String::new() },
+                                        if x.remote {
+                                            out.dim(&x.name)
+                                        } else {
+                                            x.name.clone()
+                                        },
+                                        x.upstream.clone().unwrap_or_default(),
+                                        x.last_commit_date.clone(),
+                                    ]
+                                })
+                                .collect(),
+                        )
+                    });
                 }
                 GitCmd::Log { n } => {
                     let l = g.log(*n).await?;
-                    out.result(&l, || table(&["hash", "auteur", "date", "message"], l.iter().map(|c| vec![c.hash[..8.min(c.hash.len())].to_string(), c.author.clone(), c.date.clone(), c.subject.clone()]).collect()));
+                    out.result(&l, || {
+                        table(
+                            &["hash", "auteur", "date", "message"],
+                            l.iter()
+                                .map(|c| {
+                                    vec![
+                                        c.hash[..8.min(c.hash.len())].to_string(),
+                                        c.author.clone(),
+                                        c.date.clone(),
+                                        c.subject.clone(),
+                                    ]
+                                })
+                                .collect(),
+                        )
+                    });
                 }
                 GitCmd::Switch { branch } => g.switch(branch).await?,
                 GitCmd::Branch { name, from } => g.create_branch(name, from.as_deref()).await?,
-                GitCmd::Diff { staged, path } => println!("{}", g.diff(*staged, path.as_deref()).await?),
-                GitCmd::Commit { message, amend } => out.info(&ctx.confirmed(|y| g.commit(message, *amend, y)).await?),
+                GitCmd::Diff { staged, path } => {
+                    println!("{}", g.diff(*staged, path.as_deref()).await?)
+                }
+                GitCmd::Commit { message, amend } => {
+                    out.info(&ctx.confirmed(|y| g.commit(message, *amend, y)).await?)
+                }
                 GitCmd::Stash { op, message } => out.info(&g.stash(op, message.as_deref()).await?),
             }
             Ok(0)
@@ -867,7 +1404,11 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
         ctx.e.gitlab_project_of(&cfg).await
     };
     match cmd {
-        GitlabCmd::Auth(AuthCmd::Login { url, token_stdin, default }) => {
+        GitlabCmd::Auth(AuthCmd::Login {
+            url,
+            token_stdin,
+            default,
+        }) => {
             let token = if *token_stdin {
                 let mut s = String::new();
                 std::io::stdin().read_line(&mut s)?;
@@ -894,36 +1435,116 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
         }
         GitlabCmd::Auth(AuthCmd::Status { offline }) => {
             let s = ctx.e.gitlab_status(!offline).await?;
-            out.result(&s, || table(&["instance", "compte", "défaut", "token", "valide", "version"], s.iter().map(|a| vec![a.url.clone(), a.username.clone(), if a.is_default { "*".into() } else { String::new() }, if a.token_stored { "stocké".into() } else { out.err("absent") }, match a.valid { Some(true) => out.ok("oui"), Some(false) => out.err(a.error.as_deref().unwrap_or("non")), None => "?".into() }, a.version.clone().unwrap_or_default()]).collect()));
+            out.result(&s, || {
+                table(
+                    &["instance", "compte", "défaut", "token", "valide", "version"],
+                    s.iter()
+                        .map(|a| {
+                            vec![
+                                a.url.clone(),
+                                a.username.clone(),
+                                if a.is_default {
+                                    "*".into()
+                                } else {
+                                    String::new()
+                                },
+                                if a.token_stored {
+                                    "stocké".into()
+                                } else {
+                                    out.err("absent")
+                                },
+                                match a.valid {
+                                    Some(true) => out.ok("oui"),
+                                    Some(false) => out.err(a.error.as_deref().unwrap_or("non")),
+                                    None => "?".into(),
+                                },
+                                a.version.clone().unwrap_or_default(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         GitlabCmd::Projects(GlProjectsCmd::List { search }) => {
             let c = ctx.e.gitlab_client(None)?;
             let p = c.projects(search.as_deref()).await?;
-            out.result(&p, || table(&["id", "projet", "branche par défaut"], p.iter().map(|x| vec![x.id.to_string(), x.path_with_namespace.clone(), x.default_branch.clone().unwrap_or_default()]).collect()));
+            out.result(&p, || {
+                table(
+                    &["id", "projet", "branche par défaut"],
+                    p.iter()
+                        .map(|x| {
+                            vec![
+                                x.id.to_string(),
+                                x.path_with_namespace.clone(),
+                                x.default_branch.clone().unwrap_or_default(),
+                            ]
+                        })
+                        .collect(),
+                )
+            });
             Ok(0)
         }
         GitlabCmd::Issues(i) => {
             match i {
-                IssuesCmd::List { assigned_to_me, state, search } => {
+                IssuesCmd::List {
+                    assigned_to_me,
+                    state,
+                    search,
+                } => {
                     let (c, path) = if ctx.g.project.is_some() || !*assigned_to_me {
                         let (c, p) = project().await?;
                         (c, Some(p))
                     } else {
                         (ctx.e.gitlab_client(None)?, None)
                     };
-                    let list = c.issues(*assigned_to_me, state, path.as_deref(), search.as_deref()).await?;
-                    out.result(&list, || table(&["#", "titre", "état", "labels", "échéance"], list.iter().map(|x| vec![x.iid.to_string(), x.title.clone(), x.state.clone(), x.labels.join(","), x.due_date.clone().unwrap_or_default()]).collect()));
+                    let list = c
+                        .issues(*assigned_to_me, state, path.as_deref(), search.as_deref())
+                        .await?;
+                    out.result(&list, || {
+                        table(
+                            &["#", "titre", "état", "labels", "échéance"],
+                            list.iter()
+                                .map(|x| {
+                                    vec![
+                                        x.iid.to_string(),
+                                        x.title.clone(),
+                                        x.state.clone(),
+                                        x.labels.join(","),
+                                        x.due_date.clone().unwrap_or_default(),
+                                    ]
+                                })
+                                .collect(),
+                        )
+                    });
                 }
                 IssuesCmd::Show { iid } => {
                     let (c, p) = project().await?;
                     let x = c.issue(&p, *iid).await?;
-                    out.result(&x, || format!("#{} {}\n{}\n{}\n\n{}", x.iid, out.bold(&x.title), x.state, x.web_url, x.description.clone().unwrap_or_default()));
+                    out.result(&x, || {
+                        format!(
+                            "#{} {}\n{}\n{}\n\n{}",
+                            x.iid,
+                            out.bold(&x.title),
+                            x.state,
+                            x.web_url,
+                            x.description.clone().unwrap_or_default()
+                        )
+                    });
                 }
                 IssuesCmd::Start { iid, kind } => {
                     let cfg = ctx.project(None)?;
-                    let proposal = ctx.e.start_issue(cfg.slug(), *iid, kind.as_deref(), false).await?;
-                    out.info(&format!("Ticket #{} : {}\nBranche proposée : {} (depuis {})", iid, proposal.issue.title, out.bold(&proposal.branch), proposal.base));
+                    let proposal = ctx
+                        .e
+                        .start_issue(cfg.slug(), *iid, kind.as_deref(), false)
+                        .await?;
+                    out.info(&format!(
+                        "Ticket #{} : {}\nBranche proposée : {} (depuis {})",
+                        iid,
+                        proposal.issue.title,
+                        out.bold(&proposal.branch),
+                        proposal.base
+                    ));
                     for w in &proposal.warnings {
                         out.info(&out.warn(w));
                     }
@@ -931,22 +1552,41 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                         return Ok(0);
                     }
                     if !confirm("Créer la branche et basculer dessus ?", ctx.g.yes) {
-                        return Err(DevPilotError::ConfirmationRequired("création de la branche".into()));
+                        return Err(DevPilotError::ConfirmationRequired(
+                            "création de la branche".into(),
+                        ));
                     }
-                    let r = ctx.e.start_issue(cfg.slug(), *iid, kind.as_deref(), true).await?;
+                    let r = ctx
+                        .e
+                        .start_issue(cfg.slug(), *iid, kind.as_deref(), true)
+                        .await?;
                     for w in &r.warnings {
                         out.info(&out.warn(w));
                     }
-                    out.result(&r, || format!("{} branche {} {}", out.ok("✓"), r.branch, if r.created { "créée" } else { "sélectionnée" }));
+                    out.result(&r, || {
+                        format!(
+                            "{} branche {} {}",
+                            out.ok("✓"),
+                            r.branch,
+                            if r.created {
+                                "créée"
+                            } else {
+                                "sélectionnée"
+                            }
+                        )
+                    });
                 }
                 IssuesCmd::Create { title, description } => {
                     let (c, p) = project().await?;
-                    let x = c.create_issue(&p, title, description.as_deref().unwrap_or(""), &[]).await?;
+                    let x = c
+                        .create_issue(&p, title, description.as_deref().unwrap_or(""), &[])
+                        .await?;
                     out.result(&x, || format!("Ticket #{} créé : {}", x.iid, x.web_url));
                 }
                 IssuesCmd::Close { iid } => {
                     let (c, p) = project().await?;
-                    c.update_issue(&p, *iid, serde_json::json!({"state_event": "close"})).await?;
+                    c.update_issue(&p, *iid, serde_json::json!({"state_event": "close"}))
+                        .await?;
                     out.info(&format!("Ticket #{iid} fermé."));
                 }
                 IssuesCmd::Comment { iid, body } => {
@@ -959,8 +1599,21 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
         }
         GitlabCmd::Mr(m) => {
             match m {
-                MrCmd::List { mine, review, assigned, state } => {
-                    let scope = if *review { MrScope::Review } else if *assigned { MrScope::Assigned } else if *mine { MrScope::Mine } else { MrScope::All };
+                MrCmd::List {
+                    mine,
+                    review,
+                    assigned,
+                    state,
+                } => {
+                    let scope = if *review {
+                        MrScope::Review
+                    } else if *assigned {
+                        MrScope::Assigned
+                    } else if *mine {
+                        MrScope::Mine
+                    } else {
+                        MrScope::All
+                    };
                     let (c, path) = if scope == MrScope::All || ctx.g.project.is_some() {
                         let (c, p) = project().await?;
                         (c, Some(p))
@@ -968,14 +1621,64 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                         (ctx.e.gitlab_client(None)?, None)
                     };
                     let list = c.merge_requests(scope, state, path.as_deref()).await?;
-                    out.result(&list, || table(&["!", "titre", "source → cible", "état", "pipeline", "conflits", "MAJ"], list.iter().map(|x| vec![x.iid.to_string(), format!("{}{}", if x.draft { out.dim("[Draft] ") } else { String::new() }, x.title), format!("{} → {}", x.source_branch, x.target_branch), x.state.clone(), x.head_pipeline.as_ref().map(|p| out.status_badge(&p.status)).unwrap_or_default(), if x.has_conflicts { out.err("oui") } else { String::new() }, x.updated_at.chars().take(10).collect()]).collect()));
+                    out.result(&list, || {
+                        table(
+                            &[
+                                "!",
+                                "titre",
+                                "source → cible",
+                                "état",
+                                "pipeline",
+                                "conflits",
+                                "MAJ",
+                            ],
+                            list.iter()
+                                .map(|x| {
+                                    vec![
+                                        x.iid.to_string(),
+                                        format!(
+                                            "{}{}",
+                                            if x.draft {
+                                                out.dim("[Draft] ")
+                                            } else {
+                                                String::new()
+                                            },
+                                            x.title
+                                        ),
+                                        format!("{} → {}", x.source_branch, x.target_branch),
+                                        x.state.clone(),
+                                        x.head_pipeline
+                                            .as_ref()
+                                            .map(|p| out.status_badge(&p.status))
+                                            .unwrap_or_default(),
+                                        if x.has_conflicts {
+                                            out.err("oui")
+                                        } else {
+                                            String::new()
+                                        },
+                                        x.updated_at.chars().take(10).collect(),
+                                    ]
+                                })
+                                .collect(),
+                        )
+                    });
                 }
                 MrCmd::Show { iid } => {
                     let (c, p) = project().await?;
                     let x = c.merge_request(&p, *iid).await?;
                     let appr = c.mr_approvals(&p, *iid).await.ok();
                     let disc = c.mr_discussions(&p, *iid).await.unwrap_or_default();
-                    let unresolved = disc.iter().filter(|d| d["notes"].as_array().is_some_and(|n| n.iter().any(|n| n["resolvable"].as_bool() == Some(true) && n["resolved"].as_bool() == Some(false)))).count();
+                    let unresolved = disc
+                        .iter()
+                        .filter(|d| {
+                            d["notes"].as_array().is_some_and(|n| {
+                                n.iter().any(|n| {
+                                    n["resolvable"].as_bool() == Some(true)
+                                        && n["resolved"].as_bool() == Some(false)
+                                })
+                            })
+                        })
+                        .count();
                     out.result(&x, || format!(
                         "!{} {}\n{} → {} · {}\nApprobations : {}\nDiscussions non résolues : {unresolved}\nPipeline : {}\n{}\n\n{}",
                         x.iid, out.bold(&x.title), x.source_branch, x.target_branch, x.state,
@@ -985,10 +1688,29 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                         x.description.clone().unwrap_or_default()
                     ));
                 }
-                MrCmd::Create { title, description, issue, draft } => {
+                MrCmd::Create {
+                    title,
+                    description,
+                    issue,
+                    draft,
+                } => {
                     let cfg = ctx.project(None)?;
-                    let mr = ctx.confirmed(|y| ctx.e.create_mr_for_current_branch(cfg.slug(), title.clone(), description.clone(), *issue, &[], *draft, y)).await?;
-                    out.result(&mr, || format!("{} MR !{} créée : {}", out.ok("✓"), mr.iid, mr.web_url));
+                    let mr = ctx
+                        .confirmed(|y| {
+                            ctx.e.create_mr_for_current_branch(
+                                cfg.slug(),
+                                title.clone(),
+                                description.clone(),
+                                *issue,
+                                &[],
+                                *draft,
+                                y,
+                            )
+                        })
+                        .await?;
+                    out.result(&mr, || {
+                        format!("{} MR !{} créée : {}", out.ok("✓"), mr.iid, mr.web_url)
+                    });
                 }
                 MrCmd::Approve { iid } => {
                     let (c, p) = project().await?;
@@ -1012,8 +1734,31 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
             let (c, p) = project().await?;
             match pcmd {
                 PipelinesCmd::List { git_ref, status } => {
-                    let l = c.pipelines(&p, git_ref.as_deref(), status.as_deref()).await?;
-                    out.result(&l, || table(&["id", "état", "ref", "sha", "durée", "date"], l.iter().map(|x| vec![x.id.to_string(), out.status_badge(&x.status), x.git_ref.clone(), x.sha.chars().take(8).collect(), x.duration.map(|d| format!("{d:.0}s")).unwrap_or_default(), x.created_at.clone().unwrap_or_default().chars().take(16).collect()]).collect()));
+                    let l = c
+                        .pipelines(&p, git_ref.as_deref(), status.as_deref())
+                        .await?;
+                    out.result(&l, || {
+                        table(
+                            &["id", "état", "ref", "sha", "durée", "date"],
+                            l.iter()
+                                .map(|x| {
+                                    vec![
+                                        x.id.to_string(),
+                                        out.status_badge(&x.status),
+                                        x.git_ref.clone(),
+                                        x.sha.chars().take(8).collect(),
+                                        x.duration.map(|d| format!("{d:.0}s")).unwrap_or_default(),
+                                        x.created_at
+                                            .clone()
+                                            .unwrap_or_default()
+                                            .chars()
+                                            .take(16)
+                                            .collect(),
+                                    ]
+                                })
+                                .collect(),
+                        )
+                    });
                 }
                 PipelinesCmd::Show { id } => print_pipeline(ctx, &c, &p, *id).await?,
                 PipelinesCmd::Watch { id } => {
@@ -1022,15 +1767,43 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                         None => {
                             let cfg = ctx.project(None)?;
                             let branch = ctx.e.git_for(&cfg).status().await?.branch;
-                            c.pipelines(&p, branch.as_deref(), None).await?.first().map(|x| x.id).ok_or_else(|| DevPilotError::GitLab("aucun pipeline pour cette branche".into()))?
+                            c.pipelines(&p, branch.as_deref(), None)
+                                .await?
+                                .first()
+                                .map(|x| x.id)
+                                .ok_or_else(|| {
+                                    DevPilotError::GitLab(
+                                        "aucun pipeline pour cette branche".into(),
+                                    )
+                                })?
                         }
                     };
                     loop {
                         let pl = c.pipeline(&p, id).await?;
-                        out.info(&format!("Pipeline #{id} : {}", out.status_badge(&pl.status)));
-                        if !["created", "waiting_for_resource", "preparing", "pending", "running"].contains(&pl.status.as_str()) {
+                        out.info(&format!(
+                            "Pipeline #{id} : {}",
+                            out.status_badge(&pl.status)
+                        ));
+                        if ![
+                            "created",
+                            "waiting_for_resource",
+                            "preparing",
+                            "pending",
+                            "running",
+                        ]
+                        .contains(&pl.status.as_str())
+                        {
                             print_pipeline(ctx, &c, &p, id).await?;
-                            ctx.e.notify(if pl.status == "success" { "info" } else { "error" }, "gitlab", &format!("Pipeline #{id} : {}", pl.status), &pl.web_url);
+                            ctx.e.notify(
+                                if pl.status == "success" {
+                                    "info"
+                                } else {
+                                    "error"
+                                },
+                                "gitlab",
+                                &format!("Pipeline #{id} : {}", pl.status),
+                                &pl.web_url,
+                            );
                             return Ok(if pl.status == "success" { 0 } else { 5 });
                         }
                         tokio::select! {
@@ -1050,7 +1823,15 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
                 PipelinesCmd::Run { git_ref } => {
                     let r = match git_ref {
                         Some(r) => r.clone(),
-                        None => ctx.e.git_for(&ctx.project(None)?).status().await?.branch.ok_or_else(|| DevPilotError::InvalidConfig("branche inconnue".into()))?,
+                        None => ctx
+                            .e
+                            .git_for(&ctx.project(None)?)
+                            .status()
+                            .await?
+                            .branch
+                            .ok_or_else(|| {
+                                DevPilotError::InvalidConfig("branche inconnue".into())
+                            })?,
                     };
                     let pl = ctx.confirmed(|y| c.trigger_pipeline(&p, &r, y)).await?;
                     out.info(&format!("Pipeline #{} déclenché : {}", pl.id, pl.web_url));
@@ -1079,17 +1860,31 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
         GitlabCmd::Ci(CiCmd::Lint) => {
             let cfg = ctx.project(None)?;
             let file = Engine::fs_path(&cfg).join(".gitlab-ci.yml");
-            let content = std::fs::read_to_string(&file).map_err(|_| DevPilotError::InvalidConfig(format!("{} introuvable", file.display())))?;
+            let content = std::fs::read_to_string(&file).map_err(|_| {
+                DevPilotError::InvalidConfig(format!("{} introuvable", file.display()))
+            })?;
             let (c, p) = ctx.e.gitlab_project_of(&cfg).await?;
             let r = c.ci_lint(&p, &content).await?;
             let valid = r["valid"].as_bool().unwrap_or(false);
             out.result(&r, || {
-                let mut s = if valid { out.ok("✓ .gitlab-ci.yml valide") } else { out.err("✗ .gitlab-ci.yml invalide") };
+                let mut s = if valid {
+                    out.ok("✓ .gitlab-ci.yml valide")
+                } else {
+                    out.err("✗ .gitlab-ci.yml invalide")
+                };
                 for e in r["errors"].as_array().into_iter().flatten() {
-                    s.push_str(&format!("\n  {} {}", out.err("erreur"), e.as_str().unwrap_or_default()));
+                    s.push_str(&format!(
+                        "\n  {} {}",
+                        out.err("erreur"),
+                        e.as_str().unwrap_or_default()
+                    ));
                 }
                 for w in r["warnings"].as_array().into_iter().flatten() {
-                    s.push_str(&format!("\n  {} {}", out.warn("avert."), w.as_str().unwrap_or_default()));
+                    s.push_str(&format!(
+                        "\n  {} {}",
+                        out.warn("avert."),
+                        w.as_str().unwrap_or_default()
+                    ));
                 }
                 s
             });
@@ -1098,7 +1893,12 @@ async fn gitlab(ctx: &Ctx<'_>, cmd: &GitlabCmd) -> Result<u8> {
     }
 }
 
-async fn print_pipeline(ctx: &Ctx<'_>, c: &devpilot_engine::git::gitlab::GitLab, p: &str, id: u64) -> Result<()> {
+async fn print_pipeline(
+    ctx: &Ctx<'_>,
+    c: &devpilot_engine::git::gitlab::GitLab,
+    p: &str,
+    id: u64,
+) -> Result<()> {
     let out = ctx.out;
     let pl = c.pipeline(p, id).await?;
     let jobs = c.pipeline_jobs(p, id).await?;
@@ -1109,11 +1909,27 @@ async fn print_pipeline(ctx: &Ctx<'_>, c: &devpilot_engine::git::gitlab::GitLab,
         }
     }
     out.result(&serde_json::json!({ "pipeline": pl, "jobs": jobs }), || {
-        let mut s = format!("Pipeline #{} {} — {} ({})\n", pl.id, out.status_badge(&pl.status), pl.git_ref, pl.web_url);
+        let mut s = format!(
+            "Pipeline #{} {} — {} ({})\n",
+            pl.id,
+            out.status_badge(&pl.status),
+            pl.git_ref,
+            pl.web_url
+        );
         for st in stages.iter().rev() {
             s.push_str(&format!("\n{}\n", out.bold(st)));
             for j in jobs.iter().filter(|j| &j.stage == st) {
-                s.push_str(&format!("  {:<10} #{:<10} {}{}\n", out.status_badge(&j.status), j.id, j.name, if j.is_deployment() { out.warn(" [déploiement]") } else { String::new() }));
+                s.push_str(&format!(
+                    "  {:<10} #{:<10} {}{}\n",
+                    out.status_badge(&j.status),
+                    j.id,
+                    j.name,
+                    if j.is_deployment() {
+                        out.warn(" [déploiement]")
+                    } else {
+                        String::new()
+                    }
+                ));
             }
         }
         s
@@ -1143,11 +1959,19 @@ async fn quality(ctx: &Ctx<'_>, cmd: &QualityCmd) -> Result<u8> {
     match cmd {
         QualityCmd::List => {
             let t = ctx.e.quality_tools(&cfg);
-            ctx.out.result(&t, || t.iter().map(|x| x.id.clone()).collect::<Vec<_>>().join("\n"));
+            ctx.out.result(&t, || {
+                t.iter()
+                    .map(|x| x.id.clone())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
             Ok(0)
         }
         QualityCmd::Run { tools } => {
-            let r = ctx.e.run_quality(cfg.slug(), tools.as_deref(), &ctx.cancel).await?;
+            let r = ctx
+                .e
+                .run_quality(cfg.slug(), tools.as_deref(), &ctx.cancel)
+                .await?;
             print_quality(ctx, &r)
         }
     }
@@ -1155,7 +1979,24 @@ async fn quality(ctx: &Ctx<'_>, cmd: &QualityCmd) -> Result<u8> {
 
 fn print_quality(ctx: &Ctx<'_>, r: &[devpilot_engine::extras::QualityResult]) -> Result<u8> {
     let out = ctx.out;
-    out.result(&r, || table(&["outil", "résultat", "durée"], r.iter().map(|x| vec![x.tool.clone(), if x.success { out.ok("succès") } else { out.err("échec") }, format!("{:.1} s", x.duration_ms as f64 / 1000.0)]).collect()));
+    out.result(&r, || {
+        table(
+            &["outil", "résultat", "durée"],
+            r.iter()
+                .map(|x| {
+                    vec![
+                        x.tool.clone(),
+                        if x.success {
+                            out.ok("succès")
+                        } else {
+                            out.err("échec")
+                        },
+                        format!("{:.1} s", x.duration_ms as f64 / 1000.0),
+                    ]
+                })
+                .collect(),
+        )
+    });
     Ok(if r.iter().all(|x| x.success) { 0 } else { 5 })
 }
 
@@ -1168,27 +2009,80 @@ async fn ports(ctx: &Ctx<'_>, cmd: &PortsCmd) -> Result<u8> {
                 let ex = devpilot_engine::executor::WslExecutor::new(Some(d.clone()));
                 p.extend(devpilot_engine::monitor::wsl_ports(&ex).await?);
             }
-            out.result(&p, || table(&["port", "proto", "adresse", "état", "pid", "processus", "env"], p.iter().map(|x| vec![x.port.to_string(), x.protocol.clone(), x.local_address.clone(), x.state.clone(), x.pid.map(|p| p.to_string()).unwrap_or_default(), x.process.clone().unwrap_or_default(), x.environment.clone()]).collect()));
-            Ok(0)
-        }
-        PortsCmd::Inspect { port } => {
-            let p: Vec<_> = devpilot_engine::monitor::windows_ports(false).await?.into_iter().filter(|x| x.port == *port).collect();
-            let projects: Vec<String> = ctx.e.list_projects(false)?.into_iter().filter(|x| x.config.project.ports.contains(port)).map(|x| x.slug).collect();
-            out.result(&serde_json::json!({ "port": port, "sockets": p, "projects": projects }), || {
-                if p.is_empty() {
-                    format!("Port {port} libre côté Windows.")
-                } else {
-                    let mut s = table(&["proto", "adresse", "état", "pid", "processus"], p.iter().map(|x| vec![x.protocol.clone(), x.local_address.clone(), x.state.clone(), x.pid.map(|p| p.to_string()).unwrap_or_default(), x.process.clone().unwrap_or_default()]).collect());
-                    if !projects.is_empty() {
-                        s.push_str(&format!("\nPort déclaré par : {}", projects.join(", ")));
-                    }
-                    s
-                }
+            out.result(&p, || {
+                table(
+                    &[
+                        "port",
+                        "proto",
+                        "adresse",
+                        "état",
+                        "pid",
+                        "processus",
+                        "env",
+                    ],
+                    p.iter()
+                        .map(|x| {
+                            vec![
+                                x.port.to_string(),
+                                x.protocol.clone(),
+                                x.local_address.clone(),
+                                x.state.clone(),
+                                x.pid.map(|p| p.to_string()).unwrap_or_default(),
+                                x.process.clone().unwrap_or_default(),
+                                x.environment.clone(),
+                            ]
+                        })
+                        .collect(),
+                )
             });
             Ok(0)
         }
+        PortsCmd::Inspect { port } => {
+            let p: Vec<_> = devpilot_engine::monitor::windows_ports(false)
+                .await?
+                .into_iter()
+                .filter(|x| x.port == *port)
+                .collect();
+            let projects: Vec<String> = ctx
+                .e
+                .list_projects(false)?
+                .into_iter()
+                .filter(|x| x.config.project.ports.contains(port))
+                .map(|x| x.slug)
+                .collect();
+            out.result(
+                &serde_json::json!({ "port": port, "sockets": p, "projects": projects }),
+                || {
+                    if p.is_empty() {
+                        format!("Port {port} libre côté Windows.")
+                    } else {
+                        let mut s = table(
+                            &["proto", "adresse", "état", "pid", "processus"],
+                            p.iter()
+                                .map(|x| {
+                                    vec![
+                                        x.protocol.clone(),
+                                        x.local_address.clone(),
+                                        x.state.clone(),
+                                        x.pid.map(|p| p.to_string()).unwrap_or_default(),
+                                        x.process.clone().unwrap_or_default(),
+                                    ]
+                                })
+                                .collect(),
+                        );
+                        if !projects.is_empty() {
+                            s.push_str(&format!("\nPort déclaré par : {}", projects.join(", ")));
+                        }
+                        s
+                    }
+                },
+            );
+            Ok(0)
+        }
         PortsCmd::Kill { pid } => {
-            let name = ctx.confirmed(|y| devpilot_engine::monitor::kill_process(*pid, y)).await?;
+            let name = ctx
+                .confirmed(|y| devpilot_engine::monitor::kill_process(*pid, y))
+                .await?;
             out.info(&format!("{name} ({pid}) terminé."));
             Ok(0)
         }
@@ -1203,8 +2097,24 @@ async fn workflow(ctx: &Ctx<'_>, cmd: &WorkflowCmd) -> Result<u8> {
             out.result(&l, || {
                 format!(
                     "{}\n{}",
-                    table(&["nom", "fichier", "étapes", "description"], l.iter().map(|w| vec![w.name.clone(), w.file.clone(), w.steps.to_string(), w.error.as_ref().map(|e| out.err(e)).unwrap_or_else(|| w.description.clone())]).collect()),
-                    out.dim(&format!("Dossier : {}", ctx.e.paths().workflows_dir().display()))
+                    table(
+                        &["nom", "fichier", "étapes", "description"],
+                        l.iter()
+                            .map(|w| vec![
+                                w.name.clone(),
+                                w.file.clone(),
+                                w.steps.to_string(),
+                                w.error
+                                    .as_ref()
+                                    .map(|e| out.err(e))
+                                    .unwrap_or_else(|| w.description.clone())
+                            ])
+                            .collect()
+                    ),
+                    out.dim(&format!(
+                        "Dossier : {}",
+                        ctx.e.paths().workflows_dir().display()
+                    ))
                 )
             });
             Ok(0)
@@ -1216,24 +2126,57 @@ async fn workflow(ctx: &Ctx<'_>, cmd: &WorkflowCmd) -> Result<u8> {
         }
         WorkflowCmd::Run { name, vars } => {
             let vars: BTreeMap<String, String> = vars.iter().cloned().collect();
-            let r = ctx.e.run_workflow(name, ctx.g.dry_run, &vars, &ctx.cancel).await?;
+            let r = ctx
+                .e
+                .run_workflow(name, ctx.g.dry_run, &vars, &ctx.cancel)
+                .await?;
             out.result(&r, || {
-                let mut s = format!("{} {}\n", out.bold(&r.workflow), if r.dry_run { out.warn("(simulation)") } else { String::new() });
+                let mut s = format!(
+                    "{} {}\n",
+                    out.bold(&r.workflow),
+                    if r.dry_run {
+                        out.warn("(simulation)")
+                    } else {
+                        String::new()
+                    }
+                );
                 for st in &r.steps {
-                    let status = serde_json::to_value(st.status).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-                    s.push_str(&format!("  {:<10} {:<30} {}\n", out.status_badge(&status), st.name, out.dim(st.message.as_deref().unwrap_or(""))));
+                    let status = serde_json::to_value(st.status)
+                        .ok()
+                        .and_then(|v| v.as_str().map(String::from))
+                        .unwrap_or_default();
+                    s.push_str(&format!(
+                        "  {:<10} {:<30} {}\n",
+                        out.status_badge(&status),
+                        st.name,
+                        out.dim(st.message.as_deref().unwrap_or(""))
+                    ));
                 }
                 s
             });
             Ok(if r.success { 0 } else { 5 })
         }
         WorkflowCmd::Validate { file } => {
-            let w = devpilot_engine::workflow::Workflow::from_toml(&std::fs::read_to_string(file)?)?;
-            out.info(&format!("{} {} : {} étape(s) valides", out.ok("✓"), w.name, w.steps.len()));
+            let w =
+                devpilot_engine::workflow::Workflow::from_toml(&std::fs::read_to_string(file)?)?;
+            out.info(&format!(
+                "{} {} : {} étape(s) valides",
+                out.ok("✓"),
+                w.name,
+                w.steps.len()
+            ));
             Ok(0)
         }
         WorkflowCmd::Actions => {
-            out.result(&devpilot_engine::ACTIONS, || table(&["action", "description"], devpilot_engine::ACTIONS.iter().map(|(a, d)| vec![a.to_string(), d.to_string()]).collect()));
+            out.result(&devpilot_engine::ACTIONS, || {
+                table(
+                    &["action", "description"],
+                    devpilot_engine::ACTIONS
+                        .iter()
+                        .map(|(a, d)| vec![a.to_string(), d.to_string()])
+                        .collect(),
+                )
+            });
             Ok(0)
         }
     }

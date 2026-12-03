@@ -65,7 +65,10 @@ pub struct ProcessManager {
 
 impl ProcessManager {
     pub fn new(sink: SharedSink) -> Self {
-        Self { inner: Default::default(), sink }
+        Self {
+            inner: Default::default(),
+            sink,
+        }
     }
 
     /// Démarre un processus long et diffuse sa sortie.
@@ -97,10 +100,24 @@ impl ProcessManager {
 
         let source = name.to_string();
         if let Some(out) = child.stdout.take() {
-            tokio::spawn(pump(out, proc.clone(), self.sink.clone(), id.clone(), source.clone(), false));
+            tokio::spawn(pump(
+                out,
+                proc.clone(),
+                self.sink.clone(),
+                id.clone(),
+                source.clone(),
+                false,
+            ));
         }
         if let Some(err) = child.stderr.take() {
-            tokio::spawn(pump(err, proc.clone(), self.sink.clone(), id.clone(), source.clone(), true));
+            tokio::spawn(pump(
+                err,
+                proc.clone(),
+                self.sink.clone(),
+                id.clone(),
+                source.clone(),
+                true,
+            ));
         }
         let sink = self.sink.clone();
         tokio::spawn(async move {
@@ -117,14 +134,23 @@ impl ProcessManager {
             sink.emit(Event::new(
                 &id,
                 &source,
-                EventKind::Exited { code, duration_ms: started.elapsed().as_millis() },
+                EventKind::Exited {
+                    code,
+                    duration_ms: started.elapsed().as_millis(),
+                },
             ));
         });
         Ok(info)
     }
 
     pub fn list(&self) -> Vec<ProcessInfo> {
-        let mut v: Vec<_> = self.inner.lock().unwrap().values().map(|p| p.info()).collect();
+        let mut v: Vec<_> = self
+            .inner
+            .lock()
+            .unwrap()
+            .values()
+            .map(|p| p.info())
+            .collect();
         v.sort_by_key(|p| p.started_at);
         v
     }
@@ -135,7 +161,9 @@ impl ProcessManager {
 
     /// Arrêt propre : tentative sans forcer, puis arrêt forcé après `grace`.
     pub async fn stop(&self, id: &str, grace: Duration) -> Result<()> {
-        let Some(proc) = self.get(id) else { return Ok(()) };
+        let Some(proc) = self.get(id) else {
+            return Ok(());
+        };
         let info = proc.info();
         if info.state != ProcessState::Running {
             return Ok(());
@@ -198,9 +226,15 @@ async fn pump<R: AsyncRead + Unpin>(
         match reader.read_until(b'\n', &mut buf).await {
             Ok(0) | Err(_) => break,
             Ok(_) => {
-                let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
+                let line = String::from_utf8_lossy(&buf)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 proc.push_log(line.clone());
-                let kind = if is_err { EventKind::Stderr { line } } else { EventKind::Stdout { line } };
+                let kind = if is_err {
+                    EventKind::Stderr { line }
+                } else {
+                    EventKind::Stdout { line }
+                };
                 sink.emit(Event::new(&id, &source, kind));
             }
         }
@@ -217,15 +251,25 @@ mod tests {
     async fn start_and_stop_long_process() {
         let pm = ProcessManager::new(Arc::new(NullSink));
         let spec = if cfg!(windows) {
-            CommandSpec::new("powershell.exe")
-                .args(["-NoProfile", "-Command", "Write-Output pret; Start-Sleep 30"])
+            CommandSpec::new("powershell.exe").args([
+                "-NoProfile",
+                "-Command",
+                "Write-Output pret; Start-Sleep 30",
+            ])
         } else {
             CommandSpec::new("sh").args(["-c", "echo pret; sleep 30"])
         };
-        let info = pm.start(&WindowsExecutor::default(), &spec, "test", Some("demo")).unwrap();
+        let info = pm
+            .start(&WindowsExecutor::default(), &spec, "test", Some("demo"))
+            .unwrap();
         assert_eq!(info.state, ProcessState::Running);
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        assert!(pm.get(&info.id).unwrap().logs(10).iter().any(|l| l.contains("pret")));
+        assert!(pm
+            .get(&info.id)
+            .unwrap()
+            .logs(10)
+            .iter()
+            .any(|l| l.contains("pret")));
         let stopped = pm.stop_project("demo", Duration::from_secs(2)).await;
         assert_eq!(stopped.len(), 1);
         assert_ne!(pm.list()[0].state, ProcessState::Running);

@@ -16,20 +16,34 @@ impl Engine {
     ///
     /// `path` : chemin Windows (`C:\…`, `\\wsl.localhost\…`) ou chemin Linux
     /// (`/home/…`) pour un projet WSL.
-    pub fn scan(&self, path: &str, env: EnvKind, distribution: Option<String>) -> Result<Detection> {
+    pub fn scan(
+        &self,
+        path: &str,
+        env: EnvKind,
+        distribution: Option<String>,
+    ) -> Result<Detection> {
         let (fs_path, config_path) = match env {
             EnvKind::Windows => {
                 if path.starts_with('/') {
-                    return Err(DevPilotError::InvalidConfig("un chemin Linux nécessite l'environnement WSL".into()));
+                    return Err(DevPilotError::InvalidConfig(
+                        "un chemin Linux nécessite l'environnement WSL".into(),
+                    ));
                 }
-                (PathBuf::from(path), path.trim_end_matches(['\\', '/']).to_string())
+                (
+                    PathBuf::from(path),
+                    path.trim_end_matches(['\\', '/']).to_string(),
+                )
             }
             EnvKind::Wsl => {
                 let linux = paths::windows_to_wsl(path);
                 let distro = distribution.clone().ok_or_else(|| {
                     DevPilotError::InvalidConfig("précisez la distribution WSL du projet".into())
                 })?;
-                let fs = if path.starts_with('/') { PathBuf::from(paths::wsl_to_windows(&linux, &distro)) } else { PathBuf::from(path) };
+                let fs = if path.starts_with('/') {
+                    PathBuf::from(paths::wsl_to_windows(&linux, &distro))
+                } else {
+                    PathBuf::from(path)
+                };
                 (fs, linux)
             }
         };
@@ -42,7 +56,10 @@ impl Engine {
             cfg.project.slug = slugify(&cfg.project.name);
         }
         if self.store().project_exists(cfg.slug())? {
-            return Err(DevPilotError::InvalidConfig(format!("un projet `{}` existe déjà", cfg.slug())));
+            return Err(DevPilotError::InvalidConfig(format!(
+                "un projet `{}` existe déjà",
+                cfg.slug()
+            )));
         }
         self.store().save_project(&cfg)?;
         Ok(cfg)
@@ -95,7 +112,9 @@ impl Engine {
         if let Ok(cwd) = std::env::current_dir() {
             let cwd = cwd.to_string_lossy().to_ascii_lowercase();
             for p in self.list_projects(false)? {
-                let fs = Engine::fs_path(&p.config).to_string_lossy().to_ascii_lowercase();
+                let fs = Engine::fs_path(&p.config)
+                    .to_string_lossy()
+                    .to_ascii_lowercase();
                 if !fs.is_empty() && cwd.starts_with(&fs) {
                     return Ok(p.config);
                 }
@@ -106,7 +125,9 @@ impl Engine {
                 return Ok(p);
             }
         }
-        Err(DevPilotError::InvalidConfig("aucun projet précisé : utilisez --project <slug>".into()))
+        Err(DevPilotError::InvalidConfig(
+            "aucun projet précisé : utilisez --project <slug>".into(),
+        ))
     }
 }
 
@@ -118,16 +139,28 @@ mod tests {
     #[test]
     fn scan_add_duplicate_remove() {
         let (e, _d) = test_engine();
-        let dir = tempfile::Builder::new().prefix("Mon Projet ").tempdir().unwrap();
-        std::fs::write(dir.path().join("composer.json"), r#"{"require":{"symfony/framework-bundle":"7.*"}}"#).unwrap();
-        let det = e.scan(&dir.path().to_string_lossy(), EnvKind::Windows, None).unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("Mon Projet ")
+            .tempdir()
+            .unwrap();
+        std::fs::write(
+            dir.path().join("composer.json"),
+            r#"{"require":{"symfony/framework-bundle":"7.*"}}"#,
+        )
+        .unwrap();
+        let det = e
+            .scan(&dir.path().to_string_lossy(), EnvKind::Windows, None)
+            .unwrap();
         assert_eq!(det.project_type, "symfony");
         let cfg = e.add_project(det.proposal.clone()).unwrap();
         assert!(e.add_project(det.proposal).is_err(), "doublon refusé");
         e.duplicate_project(cfg.slug(), "Copie").unwrap();
         assert_eq!(e.list_projects(false).unwrap().len(), 2);
         e.remove_project("copie").unwrap();
-        assert!(dir.path().join("composer.json").exists(), "fichiers intacts");
+        assert!(
+            dir.path().join("composer.json").exists(),
+            "fichiers intacts"
+        );
         assert!(e.scan("/home/x", EnvKind::Windows, None).is_err());
     }
 }

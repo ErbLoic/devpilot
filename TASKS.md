@@ -1,0 +1,46 @@
+# TASKS — DevPilot
+
+Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ à faire
+
+## Phase 1 — Fondations
+- ✅ Cargo workspace modulaire (11 crates + app Tauri)
+- ✅ `devpilot-core` : erreurs métier avec codes de sortie et pistes, environnements, événements
+- ✅ `devpilot-executor` : `CommandExecutor`, `WindowsExecutor` (exe, .bat/.cmd, .ps1 sans contournement de politique), `WslExecutor` (`wsl.exe -d --cd --exec`), timeouts, annulation, kill d'arbre, chemins Unicode/espaces, conversion Windows ↔ WSL
+- ✅ `ProcessManager` (processus longs, logs en anneau, arrêt propre puis forcé)
+- ✅ Stockage SQLite WAL + migrations versionnées, accès simultané GUI/CLI testé
+- ✅ Configuration TOML versionnée (`schema_version = 1`) + validation
+- ✅ Secrets via le Gestionnaire d'identifiants Windows, masquage dans historique et logs
+- ✅ CLI Clap (options globales `--json --verbose --quiet --dry-run --yes --no-color --timeout --project`, autocomplétion)
+- ✅ Application Tauri 2 : navigation, thème sombre/clair/système, accent, palette Ctrl+K, zone de notification
+- 🟡 Design system : composants maison style shadcn/ui (pas le générateur shadcn)
+
+## Phase 2 — MVP opérationnel
+- ✅ Gestion des projets : ajout avec détection, édition TOML, duplication, archivage, import/export, suppression (sans jamais toucher aux fichiers)
+- ✅ Détection : composer.json/lock, symfony.lock, package.json + lockfiles, Compose (services, ports), .env (noms seuls), Makefile, bin/console, outils qualité, .gitlab-ci.yml
+- ✅ Docker : statut, contextes, conteneurs (actions, logs, inspect), images, volumes (suppression avec saisie du nom), réseaux, nettoyage simulé puis confirmé (jamais de volumes)
+- ✅ Docker Compose : up/down/start/stop/restart/build/pull/ps/config/logs/exec, profils, multi-fichiers, dépendances
+- ✅ Start/Stop/Restart projet (Compose, symfony server, workers Messenger, front, commandes approuvées, health checks)
+- ✅ Workday (profils, simulation, sessions, résumé)
+- ✅ Logs temps réel (liste virtualisée, regex, filtres, pause, export, limite 20 000 lignes)
+- ✅ Project Doctor (OK / Warning / Error / N.A., cause, solution, corrections sûres sur demande)
+- ✅ Dashboard alimenté par des données réelles
+- 🟡 Validation sur un vrai projet Symfony + Docker démarré (Docker était arrêté pendant les tests)
+- 🟡 Projet WSL de bout en bout (WSL détecté ; exécution dans une distribution non testée automatiquement)
+
+## Fait en avance (demandé : GitLab tôt)
+- ✅ Client GitLab v4 : comptes multi-instances, MR (liste, détail, création, approbation, fusion confirmée, Draft/Ready), pipelines (graphe des stages, logs, relance, annulation, jobs manuels avec confirmation renforcée pour les déploiements), tickets, Start Issue, CI Lint, registry, rapport quotidien
+- ✅ Symfony Manager : console (commandes réelles), Route Explorer, Doctrine, Composer, PHP, qualité/tests
+- ✅ Moteur de workflows TOML (séquentiel/parallèle, dépendances, conditions, retries, timeouts, simulation) + éditeur avec réordonnancement
+- ✅ System : ressources, ports Windows + WSL, processus protégés
+- 🟡 Intégration GitLab testée uniquement par tests unitaires (aucun token fourni)
+
+## Restant
+- ⏳ Phase 3 : terminal intégré (xterm.js + ConPTY), diff côte à côte, notifications Windows natives pour les pipelines, Kanban
+- ⏳ Phase 4 : Database Manager, API Client, Dev Tools (pages affichées comme « prévues », sans fonction simulée)
+- ⏳ Phase 5 : installateur signé, version portable packagée, raccourcis globaux, démarrage auto, tests E2E, accessibilité
+- ⏳ Surveillance des fichiers (`notify`) et intégration Bollard : volontairement non utilisés pour l'instant (la CLI Docker couvre les contextes et WSL)
+
+## Limites connues
+- Un processus long lancé depuis la CLI meurt avec elle : utilisez `--attach` ou la GUI.
+- L'arrêt d'un processus démarré par une autre instance passe par son PID enregistré (risque théorique de réutilisation de PID).
+- Les URL d'instance GitLab sont supposées en HTTPS à partir des remotes SSH.

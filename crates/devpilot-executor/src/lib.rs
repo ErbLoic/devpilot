@@ -11,7 +11,8 @@ mod process;
 pub mod wsl;
 
 pub use executor::{
-    executor_for, kill_tree, CommandExecutor, CommandOutput, CommandSpec, WindowsExecutor, WslExecutor,
+    executor_for, kill_tree, CommandExecutor, CommandOutput, CommandSpec, WindowsExecutor,
+    WslExecutor,
 };
 pub use process::{ManagedProcess, ProcessInfo, ProcessManager, ProcessState};
 pub use tokio_util::sync::CancellationToken;
@@ -21,7 +22,8 @@ pub use tokio_util::sync::CancellationToken;
 pub fn is_safe_token(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 128
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
 }
 
 /// Représentation lisible d'une commande pour les journaux (arguments cités si besoin).
@@ -35,7 +37,11 @@ pub fn display_command(program: &str, args: &[String]) -> String {
 }
 
 fn quote(s: &str) -> String {
-    if !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
+    if !s.is_empty()
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\'')
+    {
         s.to_string()
     } else {
         format!("\"{}\"", s.replace('"', "\\\""))

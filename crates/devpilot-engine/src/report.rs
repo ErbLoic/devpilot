@@ -33,21 +33,51 @@ pub struct GitLabActivity {
 }
 
 fn start_of_today() -> DateTime<Utc> {
-    let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0).expect("minuit");
-    Local.from_local_datetime(&midnight).single().map(|d| d.with_timezone(&Utc)).unwrap_or_else(Utc::now)
+    let midnight = Local::now()
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .expect("minuit");
+    Local
+        .from_local_datetime(&midnight)
+        .single()
+        .map(|d| d.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now)
 }
 
 impl Engine {
     pub async fn daily_report(&self, since: Option<DateTime<Utc>>) -> Result<DailyReport> {
         let since = since.unwrap_or_else(start_of_today);
-        let mut r = DailyReport { since, ..Default::default() };
+        let mut r = DailyReport {
+            since,
+            ..Default::default()
+        };
         let history = self.store().recent_commands(5000, Some(since))?;
         r.commands = history.len();
-        r.failed_commands = history.iter().filter(|h| h.exit_code.is_some_and(|c| c != 0)).count();
-        r.tests_runs = history.iter().filter(|h| ["phpunit", "pest", "test", "vitest", "jest"].iter().any(|t| h.command.contains(t))).count();
+        r.failed_commands = history
+            .iter()
+            .filter(|h| h.exit_code.is_some_and(|c| c != 0))
+            .count();
+        r.tests_runs = history
+            .iter()
+            .filter(|h| {
+                ["phpunit", "pest", "test", "vitest", "jest"]
+                    .iter()
+                    .any(|t| h.command.contains(t))
+            })
+            .count();
         let mut used: Vec<String> = history.iter().filter_map(|h| h.project.clone()).collect();
-        r.workdays = self.store().workdays(50, false)?.iter().filter(|w| w.started_at >= since).count();
-        r.notes = self.store().notes_since(since)?.into_iter().map(|n| n.text).collect();
+        r.workdays = self
+            .store()
+            .workdays(50, false)?
+            .iter()
+            .filter(|w| w.started_at >= since)
+            .count();
+        r.notes = self
+            .store()
+            .notes_since(since)?
+            .into_iter()
+            .map(|n| n.text)
+            .collect();
 
         let since_iso = since.to_rfc3339();
         for p in self.list_projects(false)? {
@@ -55,7 +85,10 @@ impl Engine {
             if let Ok(commits) = git.my_commits_since(&since_iso).await {
                 if !commits.is_empty() {
                     used.push(p.slug.clone());
-                    r.commits.insert(p.slug.clone(), commits.into_iter().map(|c| c.subject).collect());
+                    r.commits.insert(
+                        p.slug.clone(),
+                        commits.into_iter().map(|c| c.subject).collect(),
+                    );
                 }
             }
             if used.contains(&p.slug) {
@@ -81,11 +114,15 @@ impl Engine {
 
     async fn gitlab_activity(&self, since: DateTime<Utc>) -> Result<GitLabActivity> {
         let client = self.gitlab_client(None)?;
-        let after = (since - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+        let after = (since - chrono::Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
         let events = client.my_events_since(&after).await?;
         let mut a = GitLabActivity::default();
         for e in events {
-            let at = e["created_at"].as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok());
+            let at = e["created_at"]
+                .as_str()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok());
             if at.is_some_and(|t| t.with_timezone(&Utc) < since) {
                 continue;
             }
@@ -110,11 +147,18 @@ impl DailyReport {
     /// Résumé « Daily stand-up » en Markdown, modifiable avant copie.
     pub fn to_markdown(&self) -> String {
         let mut s = String::new();
-        s.push_str(&format!("## Daily — {}\n\n", self.since.with_timezone(&Local).format("%d/%m/%Y")));
+        s.push_str(&format!(
+            "## Daily — {}\n\n",
+            self.since.with_timezone(&Local).format("%d/%m/%Y")
+        ));
         s.push_str("### Ce que j'ai fait\n");
         let mut any = false;
         for (p, commits) in &self.commits {
-            let branch = self.branches.get(p).map(|b| format!(" (`{b}`)")).unwrap_or_default();
+            let branch = self
+                .branches
+                .get(p)
+                .map(|b| format!(" (`{b}`)"))
+                .unwrap_or_default();
             s.push_str(&format!("- **{p}**{branch}\n"));
             for c in commits {
                 s.push_str(&format!("  - {c}\n"));
@@ -158,6 +202,10 @@ impl DailyReport {
     }
 
     pub fn to_text(&self) -> String {
-        self.to_markdown().replace("### ", "").replace("## ", "").replace("**", "").replace('`', "").replace('_', "")
+        self.to_markdown()
+            .replace("### ", "")
+            .replace("## ", "")
+            .replace("**", "")
+            .replace(['`', '_'], "")
     }
 }

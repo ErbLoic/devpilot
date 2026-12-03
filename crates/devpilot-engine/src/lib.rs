@@ -57,7 +57,14 @@ impl Engine {
     pub fn open_at(paths: AppPaths, sink: SharedSink) -> Result<Self> {
         let store = Store::open(&paths.database())?;
         let processes = ProcessManager::new(sink.clone());
-        Ok(Self { inner: Arc::new(Inner { paths, store, sink, processes }) })
+        Ok(Self {
+            inner: Arc::new(Inner {
+                paths,
+                store,
+                sink,
+                processes,
+            }),
+        })
     }
 
     pub fn paths(&self) -> &AppPaths {
@@ -104,12 +111,20 @@ impl Engine {
     }
 
     pub fn compose_for(&self, cfg: &ProjectConfig) -> Compose {
-        self.docker_for(cfg).compose(&cfg.project.path, &cfg.docker.compose_files, &cfg.docker.profiles, None)
+        self.docker_for(cfg).compose(
+            &cfg.project.path,
+            &cfg.docker.compose_files,
+            &cfg.docker.profiles,
+            None,
+        )
     }
 
     pub fn php_target(&self, cfg: &ProjectConfig) -> Target {
         match cfg.environment_for(cfg.symfony.execution) {
-            Some(env) => Target::Local { exec: executor_for(&env), dir: cfg.project.path.clone() },
+            Some(env) => Target::Local {
+                exec: executor_for(&env),
+                dir: cfg.project.path.clone(),
+            },
             None => Target::Docker {
                 exec: self.executor(cfg),
                 compose: self.compose_for(cfg),
@@ -120,9 +135,15 @@ impl Engine {
 
     pub fn symfony_for(&self, cfg: &ProjectConfig) -> Result<Symfony> {
         if !cfg.symfony.enabled {
-            return Err(DevPilotError::InvalidConfig(format!("Symfony n'est pas activé pour {}", cfg.slug())));
+            return Err(DevPilotError::InvalidConfig(format!(
+                "Symfony n'est pas activé pour {}",
+                cfg.slug()
+            )));
         }
-        Ok(Symfony::new(self.php_target(cfg), cfg.symfony.console.clone()))
+        Ok(Symfony::new(
+            self.php_target(cfg),
+            cfg.symfony.console.clone(),
+        ))
     }
 
     pub fn git_for(&self, cfg: &ProjectConfig) -> Git {
@@ -131,7 +152,14 @@ impl Engine {
 
     /// Enregistre une commande exécutée dans l'historique (masquée).
     pub fn record(&self, project: Option<&str>, out: &devpilot_executor::CommandOutput) {
-        if let Err(e) = self.store().record_command(&out.run_id, project, &out.command, &out.environment, out.code, out.duration_ms) {
+        if let Err(e) = self.store().record_command(
+            &out.run_id,
+            project,
+            &out.command,
+            &out.environment,
+            out.code,
+            out.duration_ms,
+        ) {
             tracing::warn!(error = %e, "historique non enregistré");
         }
     }
@@ -145,5 +173,8 @@ impl Engine {
 pub(crate) fn test_engine() -> (Engine, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let paths = AppPaths::at(dir.path(), false).unwrap();
-    (Engine::open_at(paths, Arc::new(devpilot_core::NullSink)).unwrap(), dir)
+    (
+        Engine::open_at(paths, Arc::new(devpilot_core::NullSink)).unwrap(),
+        dir,
+    )
 }
