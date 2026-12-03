@@ -54,16 +54,30 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Get-Command tauri-driver -ErrorAction SilentlyContinue)) { cargo install tauri-driver --locked }
-          # Version de WebView2 réellement installée (machine, sinon utilisateur).
+          # Version de WebView2 réellement chargée : dossier du runtime sur le disque
+          # (le registre peut annoncer une autre version), sinon le registre.
+          $dir = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+          $disk = Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue |
+            Where-Object Name -match '^\d+(\.\d+){3}$' | Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1 -ExpandProperty Name
           $key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          $v = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\SOFTWARE\$key") |
+          $reg = @("HKLM:\SOFTWARE\WOW6432Node\$key", "HKLM:\SOFTWARE\$key", "HKCU:\SOFTWARE\$key") |
             ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } |
             Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
+          $edge = (Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          Write-Host "WebView2 (disque) : $disk | WebView2 (registre) : $reg | Edge : $edge"
+          $v = if ($disk) { $disk } else { $reg }
           if (-not $v) { throw "WebView2 introuvable sur le runner" }
-          Write-Host "WebView2 : $v"
           Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile edgedriver.zip
           Expand-Archive edgedriver.zip -DestinationPath "$env:RUNNER_TEMP\edgedriver"
           & "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" --version
-          "MSEDGEDRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" >> $env:GITHUB_ENV
+          # Enveloppe qui active le journal détaillé de msedgedriver (publié en cas d'échec).
+          "@`"$env:RUNNER_TEMP\edgedriver\msedgedriver.exe`" --verbose --log-path=`"$env:RUNNER_TEMP\msedgedriver.log`" %*" |
+            Set-Content "$env:RUNNER_TEMP\edgedriver\msedgedriver-log.cmd" -Encoding ascii
+          "MSEDGEDRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver-log.cmd" >> $env:GITHUB_ENV
       - run: npm run e2e:build && npm run e2e
         working-directory: apps/desktop
+      - name: Journal msedgedriver
+        if: failure()
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP\msedgedriver.log" -Tail 150 -ErrorAction SilentlyContinue
