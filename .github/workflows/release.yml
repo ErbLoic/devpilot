@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force unsigned | Out-Null
-          Copy-Item dist/*.exe, dist/*.msi, dist/*-portable-x64.zip unsigned/
+          Copy-Item dist/*_x64-setup.exe, dist/*.msi, dist/*-portable-x64.zip unsigned/
           Get-ChildItem unsigned
       # SignPath ne signe que des artefacts produits par la CI GitHub (origine vérifiée).
       - id: upload
