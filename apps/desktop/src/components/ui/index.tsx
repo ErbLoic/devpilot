@@ -1,6 +1,6 @@
 // Primitives d'interface (style shadcn/ui, adaptées au design system DevPilot).
 import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2, X } from "lucide-react";
+import { Loader2, MoreHorizontal, X } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -250,4 +250,46 @@ export function PageHeader({ title, description, actions, icon }: { title: strin
 
 export function Pre({ children, className }: { children: React.ReactNode; className?: string }) {
   return <pre className={cn("overflow-auto whitespace-pre-wrap break-all rounded-md border bg-background p-3 font-mono text-[12px] leading-relaxed", className)}>{children}</pre>;
+}
+
+/** Menu « ⋯ » : range les actions secondaires d'une ligne. */
+export function MoreMenu({ items, label = "Plus d'actions" }: { items: ({ label: string; icon?: React.ReactNode; onClick: () => void; danger?: boolean } | false | null | undefined)[]; label?: string }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative inline-block">
+      <Button size="icon" variant="ghost" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <MoreHorizontal />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-40 mt-1 min-w-[190px] overflow-hidden rounded-md border bg-card py-1 text-left text-[13px] shadow-xl animate-fade-in">
+          {items.filter((i): i is Exclude<typeof i, false | null | undefined> => !!i).map((i) => (
+            <button
+              key={i.label}
+              role="menuitem"
+              className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted [&_svg]:size-3.5 [&_svg]:shrink-0", i.danger ? "text-danger" : "[&_svg]:text-muted-foreground")}
+              onClick={() => {
+                setOpen(false);
+                i.onClick();
+              }}
+            >
+              {i.icon}
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

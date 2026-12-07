@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Container, Copy, Pause, Play, RefreshCw, RotateCw, ScrollText, Search, Square, Trash2 } from "lucide-react";
+import { Container, Copy, FileJson, Pause, Play, RefreshCw, RotateCw, ScrollText, Search, Square, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, SkeletonRows, StatusBadge, Tabs } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, MoreMenu, PageHeader, Pre, SkeletonRows, Tabs } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call } from "@/lib/api";
 import type { Container as C, DockerStatus } from "@/lib/types";
@@ -20,7 +20,7 @@ export function DockerPage() {
       <PageHeader
         title="Docker"
         icon={<Container />}
-        description={st ? (up ? `Serveur ${st.server_version} (${st.server_os}) · Compose ${st.compose_version ?? "?"} · contexte ${st.context ?? "default"}` : st.error ?? "Docker indisponible") : "Détection…"}
+        description={st ? (up ? `Docker est démarré (version ${st.server_version ?? "?"})` : st.error ?? "Docker indisponible") : "Détection…"}
         actions={
           <>
             {st && !up && st.desktop_installed && (
@@ -42,7 +42,7 @@ export function DockerPage() {
         </div>
       ) : (
         <>
-          <Tabs value={tab} onChange={setTab} tabs={[{ id: "containers", label: "Conteneurs" }, { id: "images", label: "Images" }, { id: "volumes", label: "Volumes" }, { id: "networks", label: "Réseaux" }, { id: "cleanup", label: "Nettoyage" }]} />
+          <Tabs value={tab} onChange={setTab} tabs={[{ id: "containers", label: "Conteneurs" }, { id: "cleanup", label: "Libérer de l'espace" }, { id: "images", label: "Images" }, { id: "volumes", label: "Volumes" }, { id: "networks", label: "Réseaux" }]} />
           <div className="p-6">
             {tab === "containers" && <Containers />}
             {tab === "images" && <Images />}
@@ -60,88 +60,133 @@ function useDocker<T>(kind: string, interval?: number) {
   return useQuery<T>({ queryKey: ["docker", kind], queryFn: () => call("docker_list", { kind, slug: null }), refetchInterval: interval });
 }
 
+/** Ports publiés sur le poste : « 0.0.0.0:8080->80/tcp, [::]:8080->80/tcp » → [8080]. */
+export function hostPorts(ports: string): number[] {
+  const out = new Set<number>();
+  for (const m of ports.matchAll(/:(\d+)->/g)) out.add(Number(m[1]));
+  return [...out].sort((a, b) => a - b);
+}
+
+const STATE_DOT: Record<string, string> = { running: "bg-success", paused: "bg-warning", restarting: "bg-warning", exited: "bg-muted-foreground/40", created: "bg-muted-foreground/40", dead: "bg-danger" };
+const OTHERS = "Autres conteneurs";
+
 function Containers() {
   const { data, isLoading, error, refetch } = useDocker<C[]>("containers", 10_000);
   const { data: stats } = useDocker<{ id: string; name: string; cpu_percent: number; mem_usage: string }[]>("stats", 20_000);
   const [q, setQ] = useState("");
+  const [showStopped, setShowStopped] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [logs, setLogs] = useState<{ name: string; text: string } | null>(null);
   const [inspect, setInspect] = useState<unknown>(null);
+  const isIdle = (c: C) => c.state !== "running" && c.state !== "paused";
+  const stopped = data?.filter(isIdle).length ?? 0;
   const groups = useMemo(() => {
     const m = new Map<string, C[]>();
     for (const c of data ?? []) {
+      if (!showStopped && !q && isIdle(c)) continue;
       if (q && !`${c.name} ${c.image} ${c.compose_project ?? ""}`.toLowerCase().includes(q.toLowerCase())) continue;
-      const k = c.compose_project ?? "(hors Compose)";
+      const k = c.compose_project ?? OTHERS;
       m.set(k, [...(m.get(k) ?? []), c]);
     }
-    return [...m.entries()];
-  }, [data, q]);
-  const act = async (id: string, action: string) => {
-    await runAction(() => call("docker_container_action", { id, action }), { success: `${action} : ok` });
-    refetch();
+    return [...m.entries()].sort(([a], [b]) => (a === OTHERS ? 1 : b === OTHERS ? -1 : a.localeCompare(b)));
+  }, [data, q, showStopped]);
+
+  const act = async (ids: string[], action: string, label: string) => {
+    setBusy(ids.join() + action);
+    let ok = true;
+    for (const id of ids) ok = (await runAction(() => call("docker_container_action", { id, action }))) !== undefined && ok;
+    if (ok) toast.success(label);
+    setBusy(null);
+    void refetch();
   };
+
   if (error) return <ErrorBox error={error} onRetry={() => refetch()} />;
   return (
-    <Card>
-      <CardHeader
-        title={`${data?.filter((c) => c.state === "running").length ?? "…"} en cours · ${data?.length ?? "…"} au total`}
-        actions={
-          <div className="relative w-64">
-            <Search className="absolute left-2 top-2 size-4 text-muted-foreground" />
-            <Input className="pl-7" placeholder="Filtrer" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-        }
-      />
-      {isLoading && <SkeletonRows />}
-      {data && !data.length && <Empty title="Aucun conteneur" />}
-      {groups.map(([project, list]) => (
-        <div key={project}>
-          <div className="border-t bg-muted/30 px-3 py-1.5 text-[12px] font-medium text-muted-foreground">{project}</div>
-          <table className="table-base">
-            <tbody>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-64">
+          <Search className="absolute left-2 top-2 size-4 text-muted-foreground" />
+          <Input className="pl-7" placeholder="Rechercher un conteneur…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-muted-foreground">
+          <input type="checkbox" checked={showStopped} onChange={(e) => setShowStopped(e.target.checked)} />
+          Afficher les conteneurs arrêtés ({stopped})
+        </label>
+        <span className="ml-auto text-[12px] text-muted-foreground">{data ? `${data.length - stopped} en marche sur ${data.length}` : ""}</span>
+      </div>
+      {isLoading && <Card><SkeletonRows /></Card>}
+      {data && !groups.length && (
+        <Card>
+          <Empty icon={<Container />} title={data.length ? "Aucun conteneur en marche" : "Aucun conteneur"} description={stopped ? "Cochez « Afficher les conteneurs arrêtés » pour les voir." : "Démarrez un projet pour lancer ses conteneurs."} />
+        </Card>
+      )}
+      {groups.map(([project, list]) => {
+        const running = list.filter((c) => c.state === "running");
+        const idle = list.filter(isIdle);
+        return (
+          <Card key={project}>
+            <div className="flex items-center gap-2 px-4 py-2.5">
+              <span className="font-medium">{project}</span>
+              <span className="text-[12px] text-muted-foreground">{running.length}/{list.length} en marche</span>
+              <span className="ml-auto flex gap-1">
+                {!!idle.length && <Button size="sm" variant="ghost" loading={busy === idle.map((c) => c.id).join() + "start"} onClick={() => act(idle.map((c) => c.id), "start", `${project} démarré`)}><Play /> Tout démarrer</Button>}
+                {!!running.length && <Button size="sm" variant="ghost" loading={busy === running.map((c) => c.id).join() + "stop"} onClick={() => act(running.map((c) => c.id), "stop", `${project} arrêté`)}><Square /> Tout arrêter</Button>}
+              </span>
+            </div>
+            <ul className="divide-y border-t">
               {list.map((c) => {
                 const s = stats?.find((x) => c.id.startsWith(x.id.slice(0, 12)) || x.name === c.name);
+                const ports = hostPorts(c.ports);
+                const unhealthy = c.health === "unhealthy";
+                const name = c.compose_service ?? c.name;
                 return (
-                  <tr key={c.id}>
-                    <td className="w-[22%] font-medium">{c.compose_service ?? c.name}<div className="mono text-[11px] text-muted-foreground">{c.id}</div></td>
-                    <td className="w-[20%] truncate text-muted-foreground">{c.image}</td>
-                    <td><StatusBadge status={c.state} /> {c.health && <StatusBadge status={c.health} />}<div className="text-[11px] text-muted-foreground">{c.status}</div></td>
-                    <td className="mono text-[11px]">{c.ports}</td>
-                    <td className="text-[11px] tabular-nums text-muted-foreground">{s ? `${s.cpu_percent.toFixed(1)} % · ${s.mem_usage}` : ""}</td>
-                    <td className="whitespace-nowrap text-right">
-                      {c.state === "running" ? (
-                        <>
-                          <Button size="icon" variant="ghost" title="Arrêter" onClick={() => act(c.id, "stop")}><Square /></Button>
-                          <Button size="icon" variant="ghost" title="Redémarrer" onClick={() => act(c.id, "restart")}><RotateCw /></Button>
-                          <Button size="icon" variant="ghost" title="Pause" onClick={() => act(c.id, "pause")}><Pause /></Button>
-                        </>
-                      ) : c.state === "paused" ? (
-                        <Button size="icon" variant="ghost" title="Reprendre" onClick={() => act(c.id, "unpause")}><Play /></Button>
-                      ) : (
-                        <Button size="icon" variant="ghost" title="Démarrer" onClick={() => act(c.id, "start")}><Play /></Button>
-                      )}
-                      <Button size="icon" variant="ghost" title="Logs" onClick={async () => setLogs({ name: c.name, text: await call<string>("docker_logs", { id: c.id, tail: 500 }) })}><ScrollText /></Button>
-                      <Button size="sm" variant="ghost" onClick={async () => setInspect(await call("docker_inspect", { kind: "container", id: c.id }))}>Inspect</Button>
-                      <Button size="icon" variant="ghost" title="Copier l'identifiant" onClick={() => { void navigator.clipboard.writeText(c.id); toast.success("Identifiant copié"); }}><Copy /></Button>
-                      {c.state !== "running" && (
-                        <Button size="icon" variant="ghost" title="Supprimer" onClick={() => runAction((y) => call("docker_remove", { kind: "container", id: c.id, confirmed: y, typedName: null }), { success: "Conteneur supprimé" }).then(() => refetch())}>
-                          <Trash2 />
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+                  <li key={c.id} className="flex items-center gap-3 px-4 py-2">
+                    <span className={`size-2 shrink-0 rounded-full ${unhealthy ? "bg-danger" : STATE_DOT[c.state] ?? "bg-muted-foreground/40"}`} title={c.status} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium" title={c.image}>{name}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {unhealthy ? <span className="text-danger">en erreur (healthcheck)</span> : c.status}
+                        {s && c.state === "running" ? ` · ${s.cpu_percent.toFixed(0)} % CPU · ${s.mem_usage.split("/")[0]?.trim()}` : ""}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 gap-1">
+                      {ports.slice(0, 3).map((p) => (
+                        <button key={p} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] hover:bg-accent/15 hover:text-accent" title={`Ouvrir http://localhost:${p}`} onClick={() => runAction(() => call("open_url", { url: `http://localhost:${p}` }))}>
+                          :{p}
+                        </button>
+                      ))}
+                    </span>
+                    {c.state === "running" ? (
+                      <Button size="sm" variant="ghost" className="w-24" loading={busy === c.id + "stop"} onClick={() => act([c.id], "stop", `${name} arrêté`)}><Square /> Arrêter</Button>
+                    ) : c.state === "paused" ? (
+                      <Button size="sm" variant="ghost" className="w-24" loading={busy === c.id + "unpause"} onClick={() => act([c.id], "unpause", `${name} repris`)}><Play /> Reprendre</Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" className="w-24" loading={busy === c.id + "start"} onClick={() => act([c.id], "start", `${name} démarré`)}><Play /> Démarrer</Button>
+                    )}
+                    <Button size="icon" variant="ghost" title="Voir les logs" aria-label="Voir les logs" onClick={async () => setLogs({ name, text: await call<string>("docker_logs", { id: c.id, tail: 500 }) })}><ScrollText /></Button>
+                    <MoreMenu
+                      items={[
+                        c.state === "running" && { label: "Redémarrer", icon: <RotateCw />, onClick: () => void act([c.id], "restart", `${name} redémarré`) },
+                        c.state === "running" && { label: "Mettre en pause", icon: <Pause />, onClick: () => void act([c.id], "pause", `${name} en pause`) },
+                        { label: "Détails techniques", icon: <FileJson />, onClick: async () => setInspect(await call("docker_inspect", { kind: "container", id: c.id })) },
+                        { label: "Copier l'identifiant", icon: <Copy />, onClick: () => { void navigator.clipboard.writeText(c.id); toast.success("Identifiant copié"); } },
+                        isIdle(c) && { label: "Supprimer", icon: <Trash2 />, danger: true, onClick: () => void runAction((y) => call("docker_remove", { kind: "container", id: c.id, confirmed: y, typedName: null }), { success: "Conteneur supprimé" }).then(() => refetch()) },
+                      ]}
+                    />
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      ))}
+            </ul>
+          </Card>
+        );
+      })}
       <Dialog open={!!logs} onClose={() => setLogs(null)} title={`Logs · ${logs?.name}`} wide>
         <Pre className="max-h-[65vh]">{logs?.text || "(vide)"}</Pre>
       </Dialog>
-      <Dialog open={inspect != null} onClose={() => setInspect(null)} title="Inspect" wide>
+      <Dialog open={inspect != null} onClose={() => setInspect(null)} title="Détails techniques" wide>
         <Pre className="max-h-[65vh]">{JSON.stringify(inspect, null, 2)}</Pre>
       </Dialog>
-    </Card>
+    </div>
   );
 }
 
@@ -253,7 +298,7 @@ function Cleanup() {
   if (error) return <ErrorBox error={error} />;
   return (
     <Card>
-      <CardHeader title="Simulation de nettoyage" description="Espace récupérable calculé par Docker. Rien n'est supprimé sans votre confirmation ; les volumes ne sont jamais inclus." />
+      <CardHeader title="Libérer de l’espace disque" description="Cochez ce que vous voulez supprimer. Rien n’est supprimé sans votre confirmation, et vos volumes (données) ne sont jamais touchés." />
       {isLoading && <SkeletonRows />}
       <table className="table-base">
         <thead><tr><th>Type</th><th>Total</th><th>Actifs</th><th>Taille</th><th>Récupérable</th></tr></thead>
