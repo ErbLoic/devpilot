@@ -43,9 +43,9 @@ export function OverviewPage() {
       if (r) setResult({ title: start ? "Journée démarrée" : "Journée terminée", workflow: r.report });
     });
 
-  const project = (start: boolean) =>
+  const project = (start: boolean, skip: string[] = []) =>
     run("project", async () => {
-      const r = await runAction<LifecycleReport>(() => call(start ? "start_project" : "stop_project", { slug: activeProject, dryRun: false, build: false, taskId: null }));
+      const r = await runAction<LifecycleReport>(() => call(start ? "start_project" : "stop_project", { slug: activeProject, dryRun: false, build: false, skip, taskId: null }));
       if (r) setResult({ title: start ? "Projet démarré" : "Projet arrêté", lifecycle: [r] });
     });
 
@@ -185,7 +185,7 @@ export function OverviewPage() {
       </div>
 
       <Dialog open={!!result} onClose={() => setResult(null)} title={result?.title ?? ""} wide>
-        {result?.lifecycle && <LifecycleView reports={result.lifecycle} />}
+        {result?.lifecycle && <LifecycleView reports={result.lifecycle} onRerun={(skip) => { setResult(null); void project(true, skip); }} />}
         {result?.workflow && <WorkflowView report={result.workflow} />}
       </Dialog>
       <Dialog

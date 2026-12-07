@@ -72,7 +72,9 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ Tests E2E de la GUI (tauri-driver + msedgedriver, `npm run e2e:build && npm run e2e`) : démarrage, navigation, palette Ctrl+K, explorateur SQLite, dump/restauration avec confirmation — données isolées, job CI dédié
 - ✅ GitLab interne : nom d'hôte court joint sans proxy, suffixe `/api/v4` toléré dans l'URL, causes réseau et motif du 401 affichés — validé sur une instance locale
 - ✅ Graphe Git : clic sur un commit (checkout, rebase sur…, merge dans…, cherry-pick), glisser-déposer d'une branche, bandeau de conflit (continuer / annuler), Fetch/Pull/Push — 🟡 à valider dans la GUI
-- ⏳ Simplification de l'interface (Workflows, harmonisation des pages)
+- ✅ Démarrage étape par étape : arrêt au premier échec (`continue_on_error`), sortie et durée par étape, cause probable et corrections proposées (liste fermée), relance en ignorant une étape (GUI et `--skip`)
+- ✅ Interface allégée : « Ma journée », menu en français, vue d'ensemble, Docker, bouton Parcourir
+- ⏳ Harmonisation des autres pages (Projets, Git…)
 - ⏳ Signature de code des installeurs (en attente de SignPath Foundation)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)

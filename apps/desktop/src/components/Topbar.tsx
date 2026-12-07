@@ -2,10 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Code2, Globe, Monitor, Play, Search, Square, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Dialog, Select, StatusBadge } from "@/components/ui";
+import { toast } from "sonner";
+import { LifecycleView } from "@/components/Reports";
 import { runAction } from "@/lib/actions";
 import { call, inTauri } from "@/lib/api";
 import { useApp } from "@/lib/store";
-import type { Notification, ProjectItem } from "@/lib/types";
+import type { LifecycleReport, Notification, ProjectItem } from "@/lib/types";
 import { relativeTime } from "@/lib/utils";
 
 export function useProjects() {
@@ -14,6 +16,7 @@ export function useProjects() {
 
 export function Topbar() {
   const { activeProject, setActiveProject, setPaletteOpen } = useApp();
+  const [lastReport, setLastReport] = useState<LifecycleReport | null>(null);
   const qc = useQueryClient();
   const { data: projects } = useProjects();
   const { data: notifs } = useQuery<Notification[]>({ queryKey: ["notifications"], queryFn: () => call("notifications", { unreadOnly: false }), enabled: inTauri, refetchInterval: 60_000 });
@@ -29,7 +32,17 @@ export function Topbar() {
   const act = async (what: string) => {
     if (!current) return;
     if (what === "start" || what === "stop") {
-      await runAction(() => call(what === "start" ? "start_project" : "stop_project", { slug: current.slug, dryRun: false, build: false, taskId: null }), { success: what === "start" ? "Projet démarré" : "Projet arrêté" });
+      const r = await runAction<LifecycleReport>(() => call(what === "start" ? "start_project" : "stop_project", { slug: current.slug, dryRun: false, build: false, taskId: null }));
+      const failed = r?.steps.find((s) => s.status === "error");
+      if (failed) {
+        toast.error(`Échec à l'étape « ${failed.step} »`, {
+          description: failed.hint ?? failed.message,
+          duration: 15000,
+          action: { label: "Voir le détail", onClick: () => setLastReport(r!) },
+        });
+      } else if (r) {
+        toast.success(what === "start" ? "Projet démarré" : "Projet arrêté");
+      }
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
     } else {
@@ -121,6 +134,20 @@ export function Topbar() {
               </li>
             ))}
           </ul>
+        )}
+      </Dialog>
+      <Dialog open={!!lastReport} onClose={() => setLastReport(null)} title="Démarrage du projet" wide>
+        {lastReport && (
+          <LifecycleView
+            reports={[lastReport]}
+            onRerun={async (skip) => {
+              const slug = lastReport.project;
+              setLastReport(null);
+              const r = await runAction<LifecycleReport>(() => call("start_project", { slug, dryRun: false, build: false, skip, taskId: null }));
+              if (r) setLastReport(r);
+              qc.invalidateQueries({ queryKey: ["projects"] });
+            }}
+          />
         )}
       </Dialog>
     </header>

@@ -190,7 +190,19 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
         {tab === "processes" && <ProcessesView slug={item.slug} />}
       </div>
       <Dialog open={!!result} onClose={() => setResult(null)} title="Résultat" wide>
-        {result && <LifecycleView reports={result} />}
+        {result && (
+          <LifecycleView
+            reports={result}
+            onRerun={async (skip) => {
+              setResult(null);
+              setBusy("start");
+              const r = await runAction<LifecycleReport>(() => call("start_project", { slug: item.slug, dryRun: false, build: false, skip, taskId: null }));
+              setBusy(null);
+              if (r) setResult([r]);
+              refresh();
+            }}
+          />
+        )}
       </Dialog>
     </div>
   );

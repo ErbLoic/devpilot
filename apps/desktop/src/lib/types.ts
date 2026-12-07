@@ -118,10 +118,21 @@ export interface Overview {
   workday_active: boolean;
 }
 
+export interface QuickFix {
+  label: string;
+  /** retry | skip | open_url | run */
+  action: string;
+  arg?: string;
+}
+
 export interface StepLog {
   step: string;
   status: string;
   message: string;
+  output?: string;
+  duration_ms?: number;
+  hint?: string;
+  fixes?: QuickFix[];
 }
 
 export interface LifecycleReport {

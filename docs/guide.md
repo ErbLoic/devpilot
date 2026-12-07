@@ -21,6 +21,28 @@ Chaque projet choisit son environnement : `environment = "windows"` ou `"wsl"` a
 - Seule la distribution du projet est sollicitée. `wsl --shutdown` n'est jamais exécuté.
 - Les outils (php, git, node…) sont recherchés dans l'environnement réellement sélectionné.
 
+## Démarrage d'un projet, étape par étape
+Le démarrage suit cet ordre : Docker Compose, commandes de préparation (`[[commands.start]]` sans `background`), serveur Symfony (`use_symfony_server`), processus longs (workers, front, commandes `background = true`), puis health checks.
+
+- **Une étape en échec arrête les suivantes**, marquées « non lancée ». Pour qu'une commande n'arrête pas le démarrage, ajoutez `continue_on_error = true`.
+- Pour chaque étape, DevPilot conserve la durée et la fin de la sortie (secrets masqués). En cas d'échec, il affiche la cause probable et propose des corrections : installer l'outil manquant, relancer, ignorer l'étape, `composer update --lock`, arrêter un serveur Symfony déjà lancé, démarrer Docker Desktop.
+- Les corrections exécutables forment une liste fermée : aucune commande libre n'est lancée.
+- En CLI, ignorer une étape : `devpilot project start --skip "composer audit"`.
+
+```toml
+[[commands.start]]
+name = "composer install"
+program = "composer"
+args = ["install"]
+approved = true
+
+[[commands.start]]
+name = "composer audit"
+program = "composer"
+args = ["audit"]
+approved = true
+```
+
 ## Docker
 DevPilot utilise la CLI `docker` de l'environnement du projet. Il respecte ainsi les contextes, l'authentification aux registres et l'intégration WSL de Docker Desktop.
 
