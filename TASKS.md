@@ -70,6 +70,9 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ SQL Server : sauvegarde `BACKUP DATABASE … COPY_ONLY, CHECKSUM` côté serveur, liste depuis l’historique msdb, restauration `RESTORE … WITH REPLACE` (utilisateur unique le temps de l’opération), confirmation obligatoire — validé par `mssql_live` sur SQL Server 2022 (Docker)
 - ✅ Phase 5 : installeurs NSIS + MSI et archive portable (`scripts/package.ps1 -Portable`), raccourci global configurable (Ctrl+Alt+D par défaut), démarrage automatique discret, instance unique, tests E2E du binaire CLI, noms accessibles des boutons icône
 - ✅ Tests E2E de la GUI (tauri-driver + msedgedriver, `npm run e2e:build && npm run e2e`) : démarrage, navigation, palette Ctrl+K, explorateur SQLite, dump/restauration avec confirmation — données isolées, job CI dédié
+- ✅ GitLab interne : nom d'hôte court joint sans proxy, suffixe `/api/v4` toléré dans l'URL, causes réseau et motif du 401 affichés — validé sur une instance locale
+- ✅ Graphe Git : clic sur un commit (checkout, rebase sur…, merge dans…, cherry-pick), glisser-déposer d'une branche, bandeau de conflit (continuer / annuler), Fetch/Pull/Push — 🟡 à valider dans la GUI
+- ⏳ Simplification de l'interface (Workflows, harmonisation des pages)
 - ⏳ Signature de code des installeurs (en attente de SignPath Foundation)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)
