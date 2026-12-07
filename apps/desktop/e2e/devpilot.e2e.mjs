@@ -138,7 +138,7 @@ after(async () => {
 
 describe("DevPilot GUI", () => {
   test("démarre sur la vue d'ensemble", async () => {
-    await $(`//h1[normalize-space(.)="Overview"]`, 30000);
+    await $(`//h1[normalize-space(.)="Vue d'ensemble"]`, 30000);
     await $(`//nav[@aria-label="Navigation principale"]`);
   });
 
@@ -146,10 +146,10 @@ describe("DevPilot GUI", () => {
     const h1 = (t) => `//h1[normalize-space(.)=${JSON.stringify(t)}]`;
     const pages = {
       // Sans projet, la page affiche l'état vide (pas de titre).
-      Projects: text("Aucun projet"),
-      "Dev Tools": h1("Dev Tools"),
-      System: h1("System"),
-      Overview: h1("Overview"),
+      Projets: text("Aucun projet"),
+      Outils: h1("Outils"),
+      "Système": h1("Système"),
+      "Vue d'ensemble": h1("Vue d'ensemble"),
     };
     for (const [page, marker] of Object.entries(pages)) {
       await click(`//nav//button[normalize-space(.)=${JSON.stringify(page)}]`);
@@ -165,8 +165,8 @@ describe("DevPilot GUI", () => {
   });
 
   test("explorateur de base SQLite", async () => {
-    await click(`//nav//button[normalize-space(.)="Databases"]`);
-    await $(`//h1[normalize-space(.)="Databases"]`);
+    await click(`//nav//button[normalize-space(.)="Bases de données"]`);
+    await $(`//h1[normalize-space(.)="Bases de données"]`);
     await $(text("e2e"));
     await click(`//button[.//span[normalize-space(.)="users"]]`);
     await $(`//td[normalize-space(.)="Zoé"]`);

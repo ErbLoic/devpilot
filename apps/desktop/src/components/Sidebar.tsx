@@ -20,19 +20,36 @@ import { useApp, type Page } from "@/lib/store";
 import type { Overview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const NAV: { id: Page; label: string; icon: typeof Boxes; shortcut?: string }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard, shortcut: "Ctrl+1" },
-  { id: "projects", label: "Projects", icon: FolderGit2, shortcut: "Ctrl+2" },
-  { id: "docker", label: "Docker", icon: Container, shortcut: "Ctrl+3" },
-  { id: "symfony", label: "Symfony", icon: Boxes, shortcut: "Ctrl+4" },
-  { id: "git", label: "Git", icon: GitBranch, shortcut: "Ctrl+5" },
-  { id: "databases", label: "Databases", icon: Database, shortcut: "Ctrl+6" },
-  { id: "api", label: "API Client", icon: Network, shortcut: "Ctrl+7" },
-  { id: "logs", label: "Logs", icon: ScrollText, shortcut: "Ctrl+8" },
-  { id: "terminal", label: "Terminal", icon: SquareTerminal, shortcut: "Ctrl+9" },
-  { id: "workflows", label: "Ma journée", icon: Sun },
-  { id: "devtools", label: "Dev Tools", icon: Wrench },
-  { id: "system", label: "System", icon: Activity },
+type NavItem = { id: Page; label: string; icon: typeof Boxes; shortcut?: string };
+
+/** Menu regroupé par usage : le quotidien d'abord, les outils ensuite. */
+const NAV: { title?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { id: "overview", label: "Vue d'ensemble", icon: LayoutDashboard, shortcut: "Ctrl+1" },
+      { id: "workflows", label: "Ma journée", icon: Sun },
+      { id: "projects", label: "Projets", icon: FolderGit2, shortcut: "Ctrl+2" },
+    ],
+  },
+  {
+    title: "Développement",
+    items: [
+      { id: "git", label: "Git", icon: GitBranch, shortcut: "Ctrl+5" },
+      { id: "docker", label: "Docker", icon: Container, shortcut: "Ctrl+3" },
+      { id: "symfony", label: "Symfony", icon: Boxes, shortcut: "Ctrl+4" },
+      { id: "databases", label: "Bases de données", icon: Database, shortcut: "Ctrl+6" },
+      { id: "terminal", label: "Terminal", icon: SquareTerminal, shortcut: "Ctrl+9" },
+    ],
+  },
+  {
+    title: "Outils",
+    items: [
+      { id: "api", label: "Client API", icon: Network, shortcut: "Ctrl+7" },
+      { id: "devtools", label: "Outils", icon: Wrench },
+      { id: "logs", label: "Journaux", icon: ScrollText, shortcut: "Ctrl+8" },
+      { id: "system", label: "Système", icon: Activity },
+    ],
+  },
 ];
 
 export function Sidebar() {
@@ -47,12 +64,15 @@ export function Sidebar() {
         <div className="flex size-6 items-center justify-center rounded-md bg-accent text-[12px] font-bold text-accent-foreground">D</div>
         <span className="font-semibold tracking-tight">DevPilot</span>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-auto px-2 py-1" aria-label="Navigation principale">
-        {NAV.map((n) => (
+      <nav className="flex-1 overflow-auto px-2 py-1" aria-label="Navigation principale">
+        {NAV.map((group, gi) => (
+          <div key={gi} className="mb-3 space-y-0.5">
+            {group.title && <div className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">{group.title}</div>}
+            {group.items.map((n) => (
           <button
             key={n.id}
             onClick={() => setPage(n.id)}
-            title={n.shortcut}
+            title={n.shortcut ? `${n.label} (${n.shortcut})` : n.label}
             className={cn(
               "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors",
               page === n.id ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -61,6 +81,8 @@ export function Sidebar() {
             <n.icon className={cn("size-4", page === n.id && "text-accent")} />
             {n.label}
           </button>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="space-y-1.5 border-t px-4 py-3 text-[12px] text-muted-foreground">

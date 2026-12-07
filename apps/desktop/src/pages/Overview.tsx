@@ -73,7 +73,7 @@ export function OverviewPage() {
   return (
     <div className="pb-8">
       <PageHeader
-        title="Overview"
+        title="Vue d'ensemble"
         description={data ? `${data.system.hostname ?? ""} · ${data.system.os ?? ""}` : "Chargement de l'état réel du poste…"}
         actions={
           <>

@@ -119,7 +119,7 @@ export function DatabasesPage() {
 
   return (
     <div>
-      <PageHeader title="Databases" icon={<Database />} description="MySQL / MariaDB, PostgreSQL, SQLite · mots de passe dans le Gestionnaire d'identifiants Windows" actions={<Button onClick={() => setEdit({})}><Plus /> Connexion</Button>} />
+      <PageHeader title="Bases de données" icon={<Database />} description="MySQL / MariaDB, PostgreSQL, SQLite · mots de passe dans le Gestionnaire d'identifiants Windows" actions={<Button onClick={() => setEdit({})}><Plus /> Connexion</Button>} />
       <div className="grid grid-cols-[260px_1fr] gap-4 px-6 pb-8">
         <div className="space-y-4">
           <Card>

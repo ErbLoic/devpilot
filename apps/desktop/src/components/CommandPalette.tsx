@@ -9,14 +9,18 @@ import { useApp, type Page } from "@/lib/store";
 import { useQuery } from "@tanstack/react-query";
 
 const PAGES: [Page, string][] = [
-  ["overview", "Overview"],
-  ["projects", "Projects"],
+  ["overview", "Vue d'ensemble"],
+  ["workflows", "Ma journée et automatisations"],
+  ["projects", "Projets"],
+  ["git", "Git, GitHub et GitLab"],
   ["docker", "Docker"],
   ["symfony", "Symfony"],
-  ["git", "Git & GitLab"],
-  ["logs", "Logs"],
-  ["workflows", "Ma journée et automatisations"],
-  ["system", "System & ports"],
+  ["databases", "Bases de données"],
+  ["terminal", "Terminal"],
+  ["api", "Client API"],
+  ["devtools", "Outils"],
+  ["logs", "Journaux"],
+  ["system", "Système et ports"],
   ["settings", "Paramètres"],
 ];
 

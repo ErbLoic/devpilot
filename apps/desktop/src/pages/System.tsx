@@ -11,7 +11,7 @@ export function SystemPage() {
   const [tab, setTab] = useState<"overview" | "ports" | "processes">("overview");
   return (
     <div>
-      <PageHeader title="System" icon={<Activity />} description="Mesures réelles, rafraîchies uniquement quand cette page est ouverte." />
+      <PageHeader title="Système" icon={<Activity />} description="Mesures réelles, rafraîchies uniquement quand cette page est ouverte." />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "overview", label: "Ressources" }, { id: "ports", label: "Ports" }, { id: "processes", label: "Processus" }]} />
       <div className="p-6">
         {tab === "overview" && <Resources />}

@@ -139,7 +139,7 @@ export function ApiClientPage() {
   return (
     <div>
       <PageHeader
-        title="API Client"
+        title="Client API"
         icon={<Network />}
         description="Requêtes envoyées uniquement à votre demande. Secrets dans le Gestionnaire d'identifiants Windows, masqués à l'export."
         actions={

@@ -384,7 +384,7 @@ export function DevToolsPage() {
   const list = TOOLS.filter(([, l]) => l.toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
-      <PageHeader title="Dev Tools" icon={<Wrench />} description="Utilitaires 100 % hors ligne : aucune donnée n'est transmise à un service externe." />
+      <PageHeader title="Outils" icon={<Wrench />} description="Utilitaires 100 % hors ligne : aucune donnée n'est transmise à un service externe." />
       <div className="grid grid-cols-[230px_1fr] gap-4 px-6 pb-8">
         <Card className="h-fit p-2">
           <div className="relative mb-2"><Search className="absolute left-2 top-2 size-4 text-muted-foreground" /><Input className="pl-7" placeholder="Filtrer" value={q} onChange={(e) => setQ(e.target.value)} /></div>

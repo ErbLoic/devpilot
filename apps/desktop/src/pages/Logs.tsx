@@ -78,7 +78,7 @@ export function LogsPage() {
 
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col">
-      <PageHeader title="Logs" icon={<ScrollText />} description={`${logs.length} ligne(s) en mémoire (limite 20 000, rotation automatique) · commandes, processus et workflows lancés par DevPilot`} />
+      <PageHeader title="Journaux" icon={<ScrollText />} description={`${logs.length} ligne(s) en mémoire (limite 20 000, rotation automatique) · commandes, processus et workflows lancés par DevPilot`} />
       <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
         <Input className="w-72" placeholder={regex ? "Expression régulière" : "Rechercher"} value={q} onChange={(e) => setQ(e.target.value)} />
         <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" checked={regex} onChange={(e) => setRegex(e.target.checked)} /> Regex</label>
