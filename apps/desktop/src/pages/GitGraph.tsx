@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowDown, ArrowUp, Cloud, Copy, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequestArrow, Laptop, RefreshCw, Search, Tag } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Cloud, Copy, FileText, GitBranch, GitCommitHorizontal, LogIn, GitMerge, GitPullRequestArrow, Laptop, RefreshCw, Search, Tag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Pre, SkeletonRows } from "@/components/ui";
+import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Pre, Select, SkeletonRows } from "@/components/ui";
 import { confirmAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { cn, relativeTime } from "@/lib/utils";
@@ -149,7 +149,7 @@ export function GraphView({
   onDropBranch,
 }: {
   commits: Commit[];
-  onSelect: (c: Commit) => void;
+  onSelect: (c: Commit, x: number, y: number) => void;
   selected?: string | null;
   filter?: string;
   onContextMenu?: (c: Commit, x: number, y: number) => void;
@@ -165,7 +165,10 @@ export function GraphView({
       {nodes.map((n) => (
         <button
           key={n.c.hash}
-          onClick={() => onSelect(n.c)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(n.c, e.clientX, e.clientY);
+          }}
           onContextMenu={(e) => {
             if (!onContextMenu) return;
             e.preventDefault();
@@ -286,13 +289,18 @@ export function GitGraph({ slug }: { slug: string }) {
     const refs = (data ?? []).flatMap((c) => c.refs);
     const local = new Set(refs.filter((r) => r.kind === "local" || r.kind === "head").map((r) => r.name));
     const remote = new Set(refs.filter((r) => r.kind === "remote").map((r) => r.name.split("/").slice(1).join("/")));
-    return { onlyLocal: [...local].filter((b) => !remote.has(b)), local: local.size, remote: remote.size };
+    return { onlyLocal: [...local].filter((b) => !remote.has(b)), localList: [...local].sort(), local: local.size, remote: remote.size };
   }, [data]);
 
   const refresh = () => {
     void refetch();
     void refetchOp();
     void qc.invalidateQueries({ queryKey: ["git-status", slug] });
+  };
+
+  const openDetail = async (c: Commit) => {
+    setMenu(null);
+    setDetail({ c, text: await call<string>("git_query", { slug, what: "show", arg: c.hash }) });
   };
 
   const git = (action: string, arg: string | null = null, confirmed = true) => call<string>("git_action", { slug, action, arg, paths: null, confirmed });
@@ -357,7 +365,7 @@ export function GitGraph({ slug }: { slug: string }) {
       <CardHeader
         title="Graphe des commits"
         icon={<GitBranch />}
-        description={data ? <>Branche courante : <b className="text-foreground">{head ?? "—"}</b> · glissez une branche sur une autre pour la fusionner ou la rebaser, clic droit pour plus d'actions</> : undefined}
+        description={data ? <>Branche courante : <b className="text-foreground">{head ?? "—"}</b> · cliquez sur un commit pour checkout, rebase ou merge — ou glissez une branche sur une autre</> : undefined}
         actions={
           <>
             <div className="relative w-52"><Search className="absolute left-2 top-2 size-4 text-muted-foreground" /><Input className="pl-7" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -390,7 +398,7 @@ export function GitGraph({ slug }: { slug: string }) {
             commits={data}
             filter={q}
             selected={detail?.c.hash ?? menu?.c.hash}
-            onSelect={async (c) => setDetail({ c, text: await call<string>("git_query", { slug, what: "show", arg: c.hash }) })}
+            onSelect={(c, x, y) => setMenu({ c, x, y })}
             onContextMenu={(c, x, y) => setMenu({ c, x, y })}
             onDropBranch={onDropBranch}
           />
@@ -404,23 +412,16 @@ export function GitGraph({ slug }: { slug: string }) {
 
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
-          {branchesOf(menu.c).filter((b) => b.ref !== head).map((b) => {
-            const name = short(b.ref, remoteRefs);
-            return (
-              <div key={b.ref} className="border-b py-1 last:border-0">
-                <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">{name}</div>
-                {b.local && <MenuItem icon={<GitBranch />} onClick={() => run({ kind: "switch", branch: b.ref })}>Basculer sur {name}</MenuItem>}
-                {head && <MenuItem icon={<GitMerge />} onClick={() => setDrop({ source: b.ref, target: head })}>Fusionner {name} dans {head}</MenuItem>}
-                {head && <MenuItem icon={<GitPullRequestArrow />} onClick={() => run({ kind: "rebase", source: head, target: b.ref })}>Rebaser {head} sur {name}</MenuItem>}
-              </div>
-            );
-          })}
-          <div className="py-1">
-            {head && !menu.c.refs.some((r) => r.kind === "head") && (
-              <MenuItem icon={<CherryIcon />} onClick={() => run({ kind: "cherry-pick", commit: menu.c })}>Appliquer ce commit sur {head} (cherry-pick)</MenuItem>
-            )}
-            <MenuItem icon={<Copy />} onClick={() => { void navigator.clipboard.writeText(menu.c.hash); toast.success("Hash copié"); setMenu(null); }}>Copier le hash</MenuItem>
-          </div>
+          <NodePanel
+            c={menu.c}
+            head={head}
+            local={summary.localList}
+            remote={[...remoteRefs]}
+            busy={busy}
+            onRun={run}
+            onDetail={() => openDetail(menu.c)}
+            onCopy={() => { void navigator.clipboard.writeText(menu.c.hash); toast.success("Hash copié"); setMenu(null); }}
+          />
         </ContextMenu>
       )}
 
@@ -467,10 +468,6 @@ export function GitGraph({ slug }: { slug: string }) {
   );
 }
 
-function CherryIcon() {
-  return <GitCommitHorizontal />;
-}
-
 function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const close = () => onClose();
@@ -484,10 +481,10 @@ function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClos
       window.removeEventListener("resize", close);
     };
   }, [onClose]);
-  const left = Math.min(x, window.innerWidth - 300);
-  const top = Math.min(y, window.innerHeight - 260);
+  const left = Math.max(8, Math.min(x, window.innerWidth - 348));
+  const top = Math.max(8, Math.min(y, window.innerHeight - 380));
   return (
-    <div role="menu" className="fixed z-50 w-72 overflow-hidden rounded-md border bg-card text-[13px] shadow-2xl animate-fade-in" style={{ left, top }} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+    <div role="menu" className="fixed z-50 w-[340px] overflow-hidden rounded-md border bg-card text-[13px] shadow-2xl animate-fade-in" style={{ left, top }} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
       {children}
     </div>
   );
@@ -511,5 +508,75 @@ function Choice({ icon, title, hint, loading, onClick }: { icon: React.ReactNode
         <span className="block text-[12px] text-muted-foreground">{hint}</span>
       </span>
     </button>
+  );
+}
+
+/** Panneau d'un nœud : checkout, rebase sur…, fusion dans…, cherry-pick. */
+function NodePanel({ c, head, local, remote, busy, onRun, onDetail, onCopy }: { c: Commit; head: string | null; local: string[]; remote: string[]; busy: string | null; onRun: (op: Op) => void; onDetail: () => void; onCopy: () => void }) {
+  const onNode = branchesOf(c);
+  const isHead = c.refs.some((r) => r.kind === "head");
+  // Branche sur laquelle on agit : celle du nœud, sinon la branche courante.
+  const [subject, setSubject] = useState(onNode.find((b) => b.local)?.ref ?? onNode[0]?.ref ?? head ?? "");
+  const subjectLocal = local.includes(subject);
+  const others = (list: string[]) => list.filter((b) => b !== subject);
+  const defaultTarget = (list: string[]) => others(list).find((b) => b === head) ?? others(list).find((b) => /^(main|master|develop)$/.test(b)) ?? others(list)[0] ?? "";
+  const [rebaseOn, setRebaseOn] = useState(defaultTarget([...local, ...remote]));
+  const [mergeInto, setMergeInto] = useState(defaultTarget(local));
+  const display = (b: string) => (remote.includes(b) ? `${b} (en ligne)` : b);
+
+  return (
+    <div className="text-[13px]">
+      <div className="border-b px-3 py-2">
+        <div className="truncate font-medium">{c.subject}</div>
+        <div className="text-[11px] text-muted-foreground">{c.hash.slice(0, 7)} · {c.author} · {relativeTime(c.date)}</div>
+      </div>
+      {subject ? (
+        <div className="space-y-2 border-b px-3 py-2.5">
+          <Row label="Branche">
+            <Select className="h-8 flex-1" value={subject} onChange={(e) => { setSubject(e.target.value); }}>
+              {[...new Set([...onNode.map((b) => b.ref), ...local, ...remote])].map((b) => <option key={b} value={b}>{display(b)}{b === head ? " — courante" : ""}</option>)}
+            </Select>
+            <Button size="sm" variant="secondary" disabled={subject === head} loading={busy === "switch"} title="Basculer sur cette branche (checkout)"
+              onClick={() => onRun({ kind: "switch", branch: remote.includes(subject) ? subject.split("/").slice(1).join("/") : subject })}>
+              <LogIn /> Checkout
+            </Button>
+          </Row>
+          <Row label="Rebaser sur">
+            <Select className="h-8 flex-1" value={rebaseOn} onChange={(e) => setRebaseOn(e.target.value)} disabled={!subjectLocal}>
+              {others([...local, ...remote]).map((b) => <option key={b} value={b}>{display(b)}</option>)}
+            </Select>
+            <Button size="sm" variant="secondary" disabled={!subjectLocal || !rebaseOn} loading={busy === "rebase"} title={subjectLocal ? `Rejoue ${subject} au-dessus de ${rebaseOn}` : "Seule une branche locale peut être rebasée"}
+              onClick={() => onRun({ kind: "rebase", source: subject, target: rebaseOn })}>
+              <GitPullRequestArrow /> Rebase
+            </Button>
+          </Row>
+          <Row label="Fusionner dans">
+            <Select className="h-8 flex-1" value={mergeInto} onChange={(e) => setMergeInto(e.target.value)}>
+              {others(local).map((b) => <option key={b} value={b}>{b}</option>)}
+            </Select>
+            <Button size="sm" variant="secondary" disabled={!mergeInto} loading={busy === "merge"} title={`Fusionne ${subject} dans ${mergeInto} (bascule sur ${mergeInto} si besoin)`}
+              onClick={() => onRun({ kind: "merge", source: subject, target: mergeInto })}>
+              <GitMerge /> Merge
+            </Button>
+          </Row>
+        </div>
+      ) : null}
+      <div className="py-1">
+        {head && !isHead && (
+          <MenuItem icon={<GitCommitHorizontal />} onClick={() => onRun({ kind: "cherry-pick", commit: c })}>Copier ce commit sur {head} (cherry-pick)</MenuItem>
+        )}
+        <MenuItem icon={<FileText />} onClick={onDetail}>Voir le détail du commit</MenuItem>
+        <MenuItem icon={<Copy />} onClick={onCopy}>Copier le hash</MenuItem>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="mb-1 text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
   );
 }
