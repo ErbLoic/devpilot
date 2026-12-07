@@ -41,7 +41,7 @@ export function OverviewPage() {
     try {
       if (id === "workday_start" || id === "workday_stop") {
         const r = await runAction<{ report: WorkflowReport }>(() => call(id, { profile: null, dryRun: false, taskId: null }));
-        if (r) setResult({ title: id === "workday_start" ? "Start Workday" : "Stop Workday", workflow: r.report });
+        if (r) setResult({ title: id === "workday_start" ? "Journée démarrée" : "Journée terminée", workflow: r.report });
       } else if (!activeProject) {
         setPage("projects");
       } else if (id === "start" || id === "stop") {
@@ -90,10 +90,10 @@ export function OverviewPage() {
         {/* Actions rapides */}
         <Card className="flex flex-wrap items-center gap-2 p-3">
           <Button loading={busy === "workday_start"} onClick={() => quick("workday_start")}>
-            <Sparkles /> Start Workday
+            <Sparkles /> Démarrer la journée
           </Button>
           <Button variant="secondary" loading={busy === "workday_stop"} onClick={() => quick("workday_stop")}>
-            <Square /> Stop Workday
+            <Square /> Terminer la journée
           </Button>
           <div className="mx-1 h-6 w-px bg-border" />
           {activeProject ? (
@@ -175,7 +175,7 @@ export function OverviewPage() {
                       {formatBytes(disk.available)} libres / {formatBytes(disk.total)}
                     </Row>
                   )}
-                  <Row label="Workday">{data.workday_active ? <Badge tone="success">en cours</Badge> : <span className="text-muted-foreground">inactif</span>}</Row>
+                  <Row label="Journée">{data.workday_active ? <Badge tone="success">en cours</Badge> : <span className="text-muted-foreground">inactif</span>}</Row>
                 </>
               )}
             </div>
@@ -206,7 +206,7 @@ export function OverviewPage() {
           <Card>
             <CardHeader title="Notifications importantes" icon={<PlugZap />} />
             {!data?.notifications.length ? (
-              <Empty title="Rien à signaler" description="Pipelines, Workday et erreurs de services s'afficheront ici." />
+              <Empty title="Rien à signaler" description="Pipelines, journée en cours et erreurs de services s'afficheront ici." />
             ) : (
               <ul className="divide-y">
                 {data.notifications.map((n) => (

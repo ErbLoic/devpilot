@@ -60,7 +60,7 @@ function useEngineEvents() {
     const un2 = listen<string>("devpilot://tray", async (e) => {
       const start = e.payload === "workday_start";
       setPage("workflows");
-      const id = toast.loading(start ? "Start Workday en cours…" : "Stop Workday en cours…");
+      const id = toast.loading(start ? "Démarrage de la journée…" : "Fin de la journée…");
       try {
         await call(start ? "workday_start" : "workday_stop", { dryRun: false, profile: null, taskId: null });
         toast.success(start ? "Journée démarrée" : "Journée terminée", { id });

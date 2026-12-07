@@ -15,7 +15,7 @@ const PAGES: [Page, string][] = [
   ["symfony", "Symfony"],
   ["git", "Git & GitLab"],
   ["logs", "Logs"],
-  ["workflows", "Workflows & Workday"],
+  ["workflows", "Ma journée et automatisations"],
   ["system", "System & ports"],
   ["settings", "Paramètres"],
 ];
@@ -114,12 +114,12 @@ export function CommandPalette() {
                 ))}
             </Command.Group>
           )}
-          <Command.Group heading="Workflows">
-            <Item icon={<Play />} onSelect={() => run(() => runAction(() => call("workday_start", { profile: null, dryRun: false, taskId: null }), { success: "Journée démarrée" }))}>Start Workday</Item>
-            <Item icon={<Square />} onSelect={() => run(() => runAction(() => call("workday_stop", { dryRun: false, taskId: null }), { success: "Journée terminée" }))}>Stop Workday</Item>
+          <Command.Group heading="Ma journée">
+            <Item icon={<Play />} onSelect={() => run(() => runAction(() => call("workday_start", { profile: null, dryRun: false, taskId: null }), { success: "Journée démarrée" }))}>Démarrer la journée</Item>
+            <Item icon={<Square />} onSelect={() => run(() => runAction(() => call("workday_stop", { dryRun: false, taskId: null }), { success: "Journée terminée" }))}>Terminer la journée</Item>
             {workflows?.workflows.map((w) => (
               <Item key={w.file} icon={<Workflow />} value={`workflow ${w.name}`} onSelect={() => run(() => runAction(() => call("workflow_run", { name: w.file, dryRun: false, vars: {}, taskId: null }), { success: `Workflow ${w.name} terminé` }))}>
-                Exécuter « {w.name} »
+                Lancer l’automatisation « {w.name} »
               </Item>
             ))}
           </Command.Group>

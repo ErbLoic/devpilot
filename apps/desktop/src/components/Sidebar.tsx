@@ -11,7 +11,7 @@ import {
   ScrollText,
   Settings,
   SquareTerminal,
-  Workflow,
+  Sun,
   Wrench,
 } from "lucide-react";
 import { Dot } from "@/components/ui";
@@ -30,7 +30,7 @@ const NAV: { id: Page; label: string; icon: typeof Boxes; shortcut?: string }[] 
   { id: "api", label: "API Client", icon: Network, shortcut: "Ctrl+7" },
   { id: "logs", label: "Logs", icon: ScrollText, shortcut: "Ctrl+8" },
   { id: "terminal", label: "Terminal", icon: SquareTerminal, shortcut: "Ctrl+9" },
-  { id: "workflows", label: "Workflows", icon: Workflow },
+  { id: "workflows", label: "Ma journée", icon: Sun },
   { id: "devtools", label: "Dev Tools", icon: Wrench },
   { id: "system", label: "System", icon: Activity },
 ];
