@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cloud, GitBranch, GitMerge, Laptop, RefreshCw, Search, Tag } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, ArrowDown, ArrowUp, Cloud, Copy, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequestArrow, Laptop, RefreshCw, Search, Tag } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Pre, Select, SkeletonRows } from "@/components/ui";
+import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Pre, SkeletonRows } from "@/components/ui";
+import { confirmAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { cn, relativeTime } from "@/lib/utils";
 
@@ -110,27 +111,52 @@ function initials(name: string) {
 
 /** Regroupe « features/orga » + « origin/features/orga » en une seule étiquette. */
 function groupRefs(refs: GraphRef[]) {
-  const out: { name: string; local: boolean; remote: boolean; head: boolean; tag: boolean }[] = [];
+  const out: { name: string; ref: string; local: boolean; remote: boolean; head: boolean; tag: boolean }[] = [];
   for (const r of refs) {
     if (r.kind === "tag") {
-      out.push({ name: r.name, local: false, remote: false, head: false, tag: true });
+      out.push({ name: r.name, ref: r.name, local: false, remote: false, head: false, tag: true });
       continue;
     }
     const short = r.kind === "remote" ? r.name.split("/").slice(1).join("/") : r.name;
     let g = out.find((o) => !o.tag && o.name === short);
     if (!g) {
-      g = { name: short, local: false, remote: false, head: false, tag: false };
+      g = { name: short, ref: r.name, local: false, remote: false, head: false, tag: false };
       out.push(g);
     }
     if (r.kind === "remote") g.remote = true;
-    else g.local = true;
+    else {
+      g.local = true;
+      g.ref = r.name;
+    }
     if (r.kind === "head") g.head = true;
   }
   return out.sort((a, b) => Number(b.head) - Number(a.head) || Number(a.tag) - Number(b.tag));
 }
 
-export function GraphView({ commits, onSelect, selected, filter }: { commits: Commit[]; onSelect: (c: Commit) => void; selected?: string | null; filter?: string }) {
+const DRAG_TYPE = "application/x-devpilot-branch";
+
+/** Branches d'un commit utilisables pour merge/rebase (locales, sinon distantes). */
+export function branchesOf(c: Commit) {
+  return groupRefs(c.refs).filter((g) => !g.tag);
+}
+
+export function GraphView({
+  commits,
+  onSelect,
+  selected,
+  filter,
+  onContextMenu,
+  onDropBranch,
+}: {
+  commits: Commit[];
+  onSelect: (c: Commit) => void;
+  selected?: string | null;
+  filter?: string;
+  onContextMenu?: (c: Commit, x: number, y: number) => void;
+  onDropBranch?: (source: string, target: Commit) => void;
+}) {
   const { nodes, edges, width } = useMemo(() => layoutGraph(commits), [commits]);
+  const [dropRow, setDropRow] = useState<string | null>(null);
   const gw = PAD * 2 + (width - 1) * LANE;
   const match = (c: Commit) => !filter || `${c.subject} ${c.author} ${c.hash} ${c.refs.map((r) => r.name).join(" ")}`.toLowerCase().includes(filter.toLowerCase());
   return (
@@ -140,9 +166,29 @@ export function GraphView({ commits, onSelect, selected, filter }: { commits: Co
         <button
           key={n.c.hash}
           onClick={() => onSelect(n.c)}
+          onContextMenu={(e) => {
+            if (!onContextMenu) return;
+            e.preventDefault();
+            onContextMenu(n.c, e.clientX, e.clientY);
+          }}
+          onDragOver={(e) => {
+            if (!onDropBranch || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setDropRow(n.c.hash);
+          }}
+          onDragLeave={() => setDropRow((r) => (r === n.c.hash ? null : r))}
+          onDrop={(e) => {
+            const src = e.dataTransfer.getData(DRAG_TYPE);
+            setDropRow(null);
+            if (src && onDropBranch) {
+              e.preventDefault();
+              onDropBranch(src, n.c);
+            }
+          }}
           className={cn(
             "group absolute left-0 right-0 flex items-center gap-3 pr-4 text-left transition-colors",
-            selected === n.c.hash ? "bg-accent/10" : "hover:bg-muted/50",
+            dropRow === n.c.hash ? "bg-accent/20 ring-1 ring-inset ring-accent" : selected === n.c.hash ? "bg-accent/10" : "hover:bg-muted/50",
             !match(n.c) && "opacity-25",
           )}
           style={{ top: n.row * ROW, height: ROW, paddingLeft: gw + 8 }}
@@ -153,7 +199,13 @@ export function GraphView({ commits, onSelect, selected, filter }: { commits: Co
               return (
                 <span
                   key={g.name + g.tag}
-                  className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", g.head && "ring-1")}
+                  draggable={!g.tag && !!onDropBranch}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(DRAG_TYPE, g.ref);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => setDropRow(null)}
+                  className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium", g.head && "ring-1", !g.tag && onDropBranch && "cursor-grab active:cursor-grabbing")}
                   style={g.tag ? { background: "rgba(251,191,36,.15)", color: "#fbbf24" } : { background: `${col}22`, color: col, boxShadow: g.head ? `0 0 0 1px ${col}` : undefined }}
                   title={g.tag ? "tag" : `${g.local ? "sur le poste" : ""}${g.local && g.remote ? " + " : ""}${g.remote ? "en ligne" : ""}${g.head ? " · branche courante" : ""}`}
                 >
@@ -205,32 +257,98 @@ export function GraphView({ commits, onSelect, selected, filter }: { commits: Co
   );
 }
 
+type Op =
+  | { kind: "merge"; source: string; target: string }
+  | { kind: "rebase"; source: string; target: string }
+  | { kind: "cherry-pick"; commit: Commit }
+  | { kind: "switch"; branch: string };
+
+const OP_LABEL: Record<string, string> = { merge: "fusion (merge)", rebase: "rebase", "cherry-pick": "cherry-pick" };
+
+/** Nom court affiché : « origin/feature/x » → « feature/x ». */
+const short = (ref: string, remotes: Set<string>) => (remotes.has(ref) ? ref.split("/").slice(1).join("/") : ref);
+
 export function GitGraph({ slug }: { slug: string }) {
   const qc = useQueryClient();
   const [limit, setLimit] = useState("400");
   const [q, setQ] = useState("");
-  const [fetching, setFetching] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ c: Commit; text: string } | null>(null);
+  const [menu, setMenu] = useState<{ c: Commit; x: number; y: number } | null>(null);
+  const [drop, setDrop] = useState<{ source: string; target: string } | null>(null);
   const { data, error, isLoading, refetch } = useQuery<Commit[]>({ queryKey: ["graph", slug, limit], queryFn: () => call("git_query", { slug, what: "graph", arg: limit }) });
+  const { data: pendingOp, refetch: refetchOp } = useQuery<string | null>({ queryKey: ["git-operation", slug], queryFn: () => call("git_query", { slug, what: "operation", arg: null }) });
+
+  const head = useMemo(() => data?.flatMap((c) => c.refs).find((r) => r.kind === "head")?.name ?? null, [data]);
+  const remoteRefs = useMemo(() => new Set((data ?? []).flatMap((c) => c.refs).filter((r) => r.kind === "remote").map((r) => r.name)), [data]);
 
   const summary = useMemo(() => {
     const refs = (data ?? []).flatMap((c) => c.refs);
     const local = new Set(refs.filter((r) => r.kind === "local" || r.kind === "head").map((r) => r.name));
     const remote = new Set(refs.filter((r) => r.kind === "remote").map((r) => r.name.split("/").slice(1).join("/")));
-    return { onlyLocal: [...local].filter((b) => !remote.has(b)), onlyRemote: [...remote].filter((b) => !local.has(b)), local: local.size, remote: remote.size };
+    return { onlyLocal: [...local].filter((b) => !remote.has(b)), local: local.size, remote: remote.size };
   }, [data]);
 
-  const fetchAll = async () => {
-    setFetching(true);
+  const refresh = () => {
+    void refetch();
+    void refetchOp();
+    void qc.invalidateQueries({ queryKey: ["git-status", slug] });
+  };
+
+  const git = (action: string, arg: string | null = null, confirmed = true) => call<string>("git_action", { slug, action, arg, paths: null, confirmed });
+
+  /** Lance une action ; l'erreur (conflit…) est affichée et le bandeau d'opération mis à jour. */
+  const act = async (key: string, fn: () => Promise<unknown>, success: string) => {
+    setBusy(key);
+    setMenu(null);
+    setDrop(null);
     try {
-      await call("git_action", { slug, action: "fetch", arg: null, paths: null, confirmed: false });
-      toast.success("Références distantes mises à jour");
-      refetch();
-      qc.invalidateQueries({ queryKey: ["git-status", slug] });
+      await fn();
+      toast.success(success);
     } catch (e) {
-      toast.error(errorMessage(e));
+      toast.error(errorMessage(e), { duration: 10000 });
     }
-    setFetching(false);
+    setBusy(null);
+    refresh();
+  };
+
+  const run = (op: Op) => {
+    switch (op.kind) {
+      case "switch":
+        return act("switch", () => git("switch", op.branch), `Branche courante : ${op.branch}`);
+      case "merge":
+        return act("merge", async () => {
+          if (op.target !== head) await git("switch", op.target);
+          await git("merge", op.source);
+        }, `${op.source} fusionnée dans ${op.target}`);
+      case "rebase":
+        return act("rebase", async () => {
+          if (op.source !== head) await git("switch", op.source);
+          await git("rebase", op.target);
+        }, `${op.source} rebasée sur ${op.target}`);
+      case "cherry-pick":
+        return act("cherry-pick", () => git("cherry-pick", op.commit.hash), `Commit ${op.commit.hash.slice(0, 7)} appliqué sur ${head}`);
+    }
+  };
+
+  const onDropBranch = (source: string, target: Commit) => {
+    const t = branchesOf(target).find((b) => b.head) ?? branchesOf(target).find((b) => b.local) ?? branchesOf(target)[0];
+    if (!t) {
+      toast.info("Déposez la branche sur une ligne qui porte une autre branche.");
+      return;
+    }
+    if (t.ref === source) return;
+    setDrop({ source, target: t.ref });
+  };
+
+  const simple = async (cmd: "fetch" | "pull" | "push", success: string) => {
+    if (cmd === "push") {
+      const ok = await confirmAction({ title: "Pousser la branche", message: `Envoyer les commits de ${head ?? "la branche courante"} sur le serveur ?` });
+      if (!ok) return;
+      const isNew = !!head && summary.onlyLocal.includes(head);
+      return act(cmd, () => git("push", isNew ? "set-upstream" : null, true), success);
+    }
+    return act(cmd, () => git(cmd, null, false), success);
   };
 
   if (error) return <Card><ErrorBox error={error} onRetry={() => refetch()} /></Card>;
@@ -239,30 +357,104 @@ export function GitGraph({ slug }: { slug: string }) {
       <CardHeader
         title="Graphe des commits"
         icon={<GitBranch />}
-        description={data ? `${data.length} commits · ${summary.local} branche(s) sur le poste · ${summary.remote} en ligne` : undefined}
+        description={data ? <>Branche courante : <b className="text-foreground">{head ?? "—"}</b> · glissez une branche sur une autre pour la fusionner ou la rebaser, clic droit pour plus d'actions</> : undefined}
         actions={
           <>
-            <div className="relative w-56"><Search className="absolute left-2 top-2 size-4 text-muted-foreground" /><Input className="pl-7" placeholder="Message, auteur, branche…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-            <Select value={limit} onChange={(e) => setLimit(e.target.value)}><option value="200">200 commits</option><option value="400">400 commits</option><option value="1000">1000 commits</option></Select>
-            <Button size="sm" variant="secondary" loading={fetching} onClick={fetchAll} title="git fetch --all (aucune modification locale)"><RefreshCw /> Fetch</Button>
+            <div className="relative w-52"><Search className="absolute left-2 top-2 size-4 text-muted-foreground" /><Input className="pl-7" placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <Button size="sm" variant="secondary" loading={busy === "fetch"} onClick={() => simple("fetch", "Références distantes mises à jour")} title="Récupère les nouveautés du serveur sans rien modifier"><RefreshCw /> Fetch</Button>
+            <Button size="sm" variant="secondary" loading={busy === "pull"} onClick={() => simple("pull", "Branche à jour")} title="Récupère et applique les nouveautés (avance rapide uniquement)"><ArrowDown /> Pull</Button>
+            <Button size="sm" variant="secondary" loading={busy === "push"} onClick={() => simple("push", "Branche poussée")} title="Envoie vos commits sur le serveur"><ArrowUp /> Push</Button>
           </>
         }
       />
-      <div className="flex flex-wrap items-center gap-4 border-b bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1.5"><Laptop className="size-3.5" /> sur le poste</span>
-        <span className="flex items-center gap-1.5"><Cloud className="size-3.5" /> en ligne</span>
-        <span className="flex items-center gap-1.5"><Tag className="size-3.5" /> tag</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block size-3 rounded-full border-2 border-muted-foreground" /> merge</span>
-        {!!summary.onlyLocal.length && <span className="ml-auto">Non poussées : {summary.onlyLocal.map((b) => <code key={b} className="ml-1 text-foreground">{b}</code>)}</span>}
-        {!!summary.onlyRemote.length && <span>Uniquement en ligne : {summary.onlyRemote.map((b) => <code key={b} className="ml-1 text-foreground">{b}</code>)}</span>}
-      </div>
+      {pendingOp && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-4 py-2.5 text-[13px]">
+          <AlertTriangle className="size-4 shrink-0 text-warning" />
+          <span className="flex-1">
+            <b>{OP_LABEL[pendingOp] ?? pendingOp} en cours avec des conflits.</b> Résolvez les fichiers en conflit (onglet Modifications), puis continuez — ou annulez pour revenir à l'état d'avant.
+          </span>
+          <Button size="sm" loading={busy === "continue"} onClick={() => act("continue", () => git("continue"), "Opération terminée")}>Continuer</Button>
+          <Button size="sm" variant="secondary" loading={busy === "abort"} onClick={() => act("abort", () => git("abort"), "Opération annulée, retour à l'état précédent")}>Annuler</Button>
+        </div>
+      )}
+      {!!summary.onlyLocal.length && (
+        <div className="border-b bg-muted/20 px-4 py-1.5 text-[11px] text-muted-foreground">
+          <Laptop className="mr-1 inline size-3.5" /> Pas encore poussées : {summary.onlyLocal.map((b) => <code key={b} className="ml-1 text-foreground">{b}</code>)}
+        </div>
+      )}
       {isLoading && <SkeletonRows rows={10} />}
       {data && !data.length && <Empty title="Aucun commit" />}
       {!!data?.length && (
-        <div className="max-h-[calc(100vh-17rem)] overflow-auto py-1">
-          <GraphView commits={data} filter={q} selected={detail?.c.hash} onSelect={async (c) => setDetail({ c, text: await call<string>("git_query", { slug, what: "show", arg: c.hash }) })} />
+        <div className="max-h-[calc(100vh-17rem)] overflow-auto py-1" onScroll={() => setMenu(null)}>
+          <GraphView
+            commits={data}
+            filter={q}
+            selected={detail?.c.hash ?? menu?.c.hash}
+            onSelect={async (c) => setDetail({ c, text: await call<string>("git_query", { slug, what: "show", arg: c.hash }) })}
+            onContextMenu={(c, x, y) => setMenu({ c, x, y })}
+            onDropBranch={onDropBranch}
+          />
         </div>
       )}
+      {data && data.length >= Number(limit) && (
+        <div className="border-t px-4 py-1.5 text-center">
+          <Button size="sm" variant="ghost" onClick={() => setLimit(String(Number(limit) * 2))}>Afficher plus de commits</Button>
+        </div>
+      )}
+
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          {branchesOf(menu.c).filter((b) => b.ref !== head).map((b) => {
+            const name = short(b.ref, remoteRefs);
+            return (
+              <div key={b.ref} className="border-b py-1 last:border-0">
+                <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">{name}</div>
+                {b.local && <MenuItem icon={<GitBranch />} onClick={() => run({ kind: "switch", branch: b.ref })}>Basculer sur {name}</MenuItem>}
+                {head && <MenuItem icon={<GitMerge />} onClick={() => setDrop({ source: b.ref, target: head })}>Fusionner {name} dans {head}</MenuItem>}
+                {head && <MenuItem icon={<GitPullRequestArrow />} onClick={() => run({ kind: "rebase", source: head, target: b.ref })}>Rebaser {head} sur {name}</MenuItem>}
+              </div>
+            );
+          })}
+          <div className="py-1">
+            {head && !menu.c.refs.some((r) => r.kind === "head") && (
+              <MenuItem icon={<CherryIcon />} onClick={() => run({ kind: "cherry-pick", commit: menu.c })}>Appliquer ce commit sur {head} (cherry-pick)</MenuItem>
+            )}
+            <MenuItem icon={<Copy />} onClick={() => { void navigator.clipboard.writeText(menu.c.hash); toast.success("Hash copié"); setMenu(null); }}>Copier le hash</MenuItem>
+          </div>
+        </ContextMenu>
+      )}
+
+      <Dialog
+        open={!!drop}
+        onClose={() => setDrop(null)}
+        title="Que voulez-vous faire ?"
+        description={drop ? <>Avec <b>{short(drop.source, remoteRefs)}</b> et <b>{short(drop.target, remoteRefs)}</b></> : undefined}
+      >
+        {drop && (
+          <div className="grid gap-2">
+            <Choice
+              icon={<GitMerge />}
+              title={`Fusionner ${short(drop.source, remoteRefs)} dans ${short(drop.target, remoteRefs)}`}
+              hint="Crée un commit de fusion. L'historique est conservé tel quel. Le choix le plus sûr."
+              loading={busy === "merge"}
+              onClick={() => run({ kind: "merge", source: drop.source, target: drop.target })}
+            />
+            {!remoteRefs.has(drop.source) && (
+              <Choice
+                icon={<GitPullRequestArrow />}
+                title={`Rebaser ${short(drop.source, remoteRefs)} sur ${short(drop.target, remoteRefs)}`}
+                hint="Rejoue les commits au-dessus de la cible : historique linéaire. À éviter sur une branche déjà partagée."
+                loading={busy === "rebase"}
+                onClick={() => run({ kind: "rebase", source: drop.source, target: drop.target })}
+              />
+            )}
+            <p className="pt-1 text-[11px] text-muted-foreground">
+              En cas de conflit, un bandeau vous permettra de continuer après résolution ou d'annuler pour revenir à l'état d'avant.
+            </p>
+          </div>
+        )}
+      </Dialog>
+
       <Dialog open={!!detail} onClose={() => setDetail(null)} wide title={detail?.c.subject ?? ""} description={detail ? `${detail.c.hash.slice(0, 10)} · ${detail.c.author} · ${new Date(detail.c.date).toLocaleString("fr-FR")}` : undefined}>
         {detail && (
           <>
@@ -272,5 +464,52 @@ export function GitGraph({ slug }: { slug: string }) {
         )}
       </Dialog>
     </Card>
+  );
+}
+
+function CherryIcon() {
+  return <GitCommitHorizontal />;
+}
+
+function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const close = () => onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", close);
+    };
+  }, [onClose]);
+  const left = Math.min(x, window.innerWidth - 300);
+  const top = Math.min(y, window.innerHeight - 260);
+  return (
+    <div role="menu" className="fixed z-50 w-72 overflow-hidden rounded-md border bg-card text-[13px] shadow-2xl animate-fade-in" style={{ left, top }} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      {children}
+    </div>
+  );
+}
+
+function MenuItem({ icon, onClick, children }: { icon: React.ReactNode; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button role="menuitem" className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground" onClick={onClick}>
+      {icon}
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}
+
+function Choice({ icon, title, hint, loading, onClick }: { icon: React.ReactNode; title: string; hint: string; loading?: boolean; onClick: () => void }) {
+  return (
+    <button disabled={loading} onClick={onClick} className="flex items-start gap-3 rounded-md border p-3 text-left transition-colors hover:border-accent hover:bg-accent/5 disabled:opacity-60 [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent">
+      {icon}
+      <span>
+        <span className="block font-medium">{loading ? "En cours…" : title}</span>
+        <span className="block text-[12px] text-muted-foreground">{hint}</span>
+      </span>
+    </button>
   );
 }

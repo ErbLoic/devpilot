@@ -474,6 +474,41 @@ impl Git {
         out.into_result().map(|o| o.stdout)
     }
 
+    /// Opération en cours (`merge`, `rebase`, `cherry-pick`), p. ex. après un conflit.
+    pub async fn operation_in_progress(&self) -> Result<Option<String>> {
+        for (marker, op) in [
+            ("rebase-merge", "rebase"),
+            ("rebase-apply", "rebase"),
+            ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+        ] {
+            let p = self.ok(["rev-parse", "--git-path", marker]).await?;
+            let path = std::path::Path::new(&self.dir).join(p.trim());
+            if path.exists() {
+                return Ok(Some(op.to_string()));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Annule (`abort`) ou poursuit (`continue`) l'opération en cours.
+    pub async fn finish_operation(&self, how: &str) -> Result<String> {
+        if !["abort", "continue"].contains(&how) {
+            return Err(DevPilotError::Forbidden(how.into()));
+        }
+        let op = self.operation_in_progress().await?.ok_or_else(|| {
+            DevPilotError::InvalidConfig("aucun merge, rebase ou cherry-pick en cours".into())
+        })?;
+        // core.editor=true : garde le message proposé sans ouvrir d'éditeur.
+        self.ok([
+            "-c".to_string(),
+            "core.editor=true".into(),
+            op,
+            format!("--{how}"),
+        ])
+        .await
+    }
+
     pub async fn clone_into(exec: Arc<dyn CommandExecutor>, url: &str, dest: &str) -> Result<()> {
         if url.starts_with('-') || dest.starts_with('-') {
             return Err(DevPilotError::Forbidden("argument invalide".into()));
@@ -669,6 +704,54 @@ b2{SEP}{SEP}origin/HEAD, origin/main{SEP}Loïc{SEP}2026-11-24{SEP}Init
             not_repo.path().to_string_lossy(),
         );
         assert!(!g2.status().await.unwrap().is_repo);
+    }
+
+    #[tokio::test]
+    async fn merge_conflict_can_be_aborted() {
+        if which_git().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let git = Git::new(
+            Arc::new(WindowsExecutor::default()),
+            dir.path().to_string_lossy(),
+        );
+        for a in [
+            vec!["init", "-q", "-b", "main"],
+            vec!["config", "user.email", "test@example.invalid"],
+            vec!["config", "user.name", "Test"],
+            vec!["config", "commit.gpgsign", "false"],
+        ] {
+            git.ok(a).await.unwrap();
+        }
+        let f = dir.path().join("a.txt");
+        std::fs::write(&f, "base").unwrap();
+        git.stage(&["a.txt".into()]).await.unwrap();
+        git.commit("base", false, false).await.unwrap();
+        git.create_branch("feature/x", None).await.unwrap();
+        std::fs::write(&f, "feature").unwrap();
+        git.stage(&["a.txt".into()]).await.unwrap();
+        git.commit("feature", false, false).await.unwrap();
+        git.switch("main").await.unwrap();
+        std::fs::write(&f, "main").unwrap();
+        git.stage(&["a.txt".into()]).await.unwrap();
+        git.commit("main", false, false).await.unwrap();
+
+        assert!(
+            git.integrate("merge", "feature/x", false).await.is_err(),
+            "sans confirmation"
+        );
+        assert!(
+            git.integrate("merge", "feature/x", true).await.is_err(),
+            "conflit"
+        );
+        assert_eq!(
+            git.operation_in_progress().await.unwrap().as_deref(),
+            Some("merge")
+        );
+        git.finish_operation("abort").await.unwrap();
+        assert_eq!(git.operation_in_progress().await.unwrap(), None);
+        assert!(git.status().await.unwrap().clean);
     }
 
     fn which_git() -> Option<()> {

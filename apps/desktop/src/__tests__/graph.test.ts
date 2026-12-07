@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutGraph, type Commit } from "@/pages/GitGraph";
+import { branchesOf, layoutGraph, type Commit } from "@/pages/GitGraph";
 
 const c = (hash: string, parents: string[], refs: Commit["refs"] = []): Commit => ({ hash, parents, refs, author: "T", date: "2026-01-01", subject: hash });
 
@@ -31,5 +31,17 @@ describe("layoutGraph", () => {
   it("donne une couleur différente à chaque branche", () => {
     const { nodes } = layoutGraph([c("x", ["m"]), c("y", ["m"]), c("m", [])]);
     expect(new Set(nodes.map((n) => n.color)).size).toBeGreaterThan(1);
+  });
+});
+
+describe("branchesOf", () => {
+  it("préfère la référence locale et ignore les tags", () => {
+    const b = branchesOf(c("a", [], [
+      { name: "origin/feature/x", kind: "remote" },
+      { name: "feature/x", kind: "local" },
+      { name: "origin/main", kind: "remote" },
+      { name: "v1.0", kind: "tag" },
+    ]));
+    expect(b.map((g) => g.ref)).toEqual(["feature/x", "origin/main"]);
   });
 });

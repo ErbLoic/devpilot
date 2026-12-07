@@ -614,6 +614,7 @@ async fn git_query(
             .map_err(e)?),
         "show" => j(g.show(arg.as_deref().unwrap_or("")).await.map_err(e)?),
         "remotes" => j(g.remotes().await.map_err(e)?),
+        "operation" => j(g.operation_in_progress().await.map_err(e)?),
         "diff" => j(g.diff(false, arg.as_deref()).await.map_err(e)?),
         "diff_staged" => j(g.diff(true, arg.as_deref()).await.map_err(e)?),
         _ => Err(e(DevPilotError::Forbidden(what))),
@@ -667,6 +668,11 @@ async fn git_action(
         "amend" => g.commit(&arg_req()?, true, confirmed).await.map_err(e),
         "stash" => g.stash("push", arg.as_deref()).await.map_err(e),
         "stash_pop" => g.stash("pop", None).await.map_err(e),
+        "merge" | "rebase" | "cherry-pick" => g
+            .integrate(&action, &arg_req()?, confirmed)
+            .await
+            .map_err(e),
+        "abort" | "continue" => g.finish_operation(&action).await.map_err(e),
         _ => Err(e(DevPilotError::Forbidden(action))),
     }
 }
