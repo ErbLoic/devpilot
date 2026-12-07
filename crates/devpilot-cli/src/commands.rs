@@ -482,12 +482,36 @@ fn print_lifecycle(ctx: &Ctx<'_>, reports: &[LifecycleReport]) -> u8 {
                     }
                 );
                 for st in &r.steps {
+                    let time = st
+                        .duration_ms
+                        .map(|d| format!(" ({:.1} s)", d as f64 / 1000.0))
+                        .unwrap_or_default();
                     s.push_str(&format!(
-                        "  {:<10} {:<28} {}\n",
+                        "  {:<10} {:<28} {}{}\n",
                         out.status_badge(&st.status),
                         st.step,
-                        out.dim(&st.message)
+                        out.dim(&st.message),
+                        out.dim(&time)
                     ));
+                    if st.status == "error" || st.status == "warning" {
+                        if let Some(o) = &st.output {
+                            for l in o.lines().rev().take(15).collect::<Vec<_>>().into_iter().rev() {
+                                s.push_str(&format!("      │ {}\n", out.dim(l)));
+                            }
+                        }
+                        if let Some(h) = &st.hint {
+                            s.push_str(&format!("      → {h}\n"));
+                        }
+                        for f in st.fixes.iter().filter(|f| f.action == "open_url") {
+                            s.push_str(&format!("      → {} : {}\n", f.label, f.arg.as_deref().unwrap_or("")));
+                        }
+                        if st.fixes.iter().any(|f| f.action == "skip") {
+                            s.push_str(&format!(
+                                "      → pour ignorer cette étape : devpilot project start --skip \"{}\"\n",
+                                st.step
+                            ));
+                        }
+                    }
                 }
                 s
             })
@@ -656,6 +680,7 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
             attach,
             build,
             services,
+            skip,
         } => {
             let cfg = ctx.project(slug.as_ref())?;
             let opts = StartOptions {
@@ -664,6 +689,7 @@ async fn project(ctx: &Ctx<'_>, cmd: &ProjectCmd) -> Result<u8> {
                 services: services.clone(),
                 build: *build,
                 skip_health: false,
+                skip: skip.clone(),
             };
             let r = ctx.e.start_project(cfg.slug(), &opts, &ctx.cancel).await?;
             let code = print_lifecycle(ctx, std::slice::from_ref(&r));

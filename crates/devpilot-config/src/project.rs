@@ -267,6 +267,10 @@ pub struct CustomCommand {
     pub background: bool,
     #[serde(default)]
     pub approved: bool,
+    /// Poursuivre le démarrage même si cette commande échoue
+    /// (par défaut, un échec arrête les étapes suivantes).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continue_on_error: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

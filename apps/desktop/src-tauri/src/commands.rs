@@ -196,6 +196,7 @@ async fn start_project(
     slug: String,
     dry_run: bool,
     build: bool,
+    skip: Option<Vec<String>>,
     task_id: Option<String>,
 ) -> R<Value> {
     let c = task(&task_id);
@@ -206,6 +207,7 @@ async fn start_project(
                 dry_run,
                 processes: true,
                 build,
+                skip: skip.unwrap_or_default(),
                 ..Default::default()
             },
             &c,
@@ -213,6 +215,20 @@ async fn start_project(
         .await;
     done(&task_id);
     j(r.map_err(e)?)
+}
+
+/// Correction connue proposée après un échec de démarrage (liste fermée).
+#[tauri::command]
+async fn project_quick_fix(
+    s: State<'_, AppState>,
+    slug: String,
+    id: String,
+    confirmed: bool,
+) -> R<String> {
+    eng(&s)
+        .run_quick_fix(&slug, &id, confirmed)
+        .await
+        .map_err(e)
 }
 
 #[tauri::command]
@@ -1509,6 +1525,7 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         archive_project,
         remove_project,
         start_project,
+        project_quick_fix,
         stop_project,
         restart_project,
         doctor,

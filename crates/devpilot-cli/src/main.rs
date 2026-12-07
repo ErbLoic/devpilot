@@ -184,6 +184,9 @@ pub enum ProjectCmd {
         build: bool,
         #[arg(long, value_delimiter = ',')]
         services: Option<Vec<String>>,
+        /// Étape à ignorer, par son nom (répétable).
+        #[arg(long)]
+        skip: Vec<String>,
     },
     Stop {
         slug: Option<String>,
