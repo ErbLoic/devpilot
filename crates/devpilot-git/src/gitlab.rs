@@ -161,17 +161,65 @@ pub enum MrScope {
     All,
 }
 
+/// URL de base de l'instance : espaces, `/` final et suffixe `/api/v4`
+/// éventuellement saisi par l'utilisateur sont retirés.
+fn normalize_base(url: &str) -> String {
+    let mut b = url.trim().trim_end_matches('/').to_string();
+    for suffix in ["/api/v4", "/api"] {
+        if b.to_ascii_lowercase().ends_with(suffix) {
+            b.truncate(b.len() - suffix.len());
+            b = b.trim_end_matches('/').to_string();
+        }
+    }
+    b
+}
+
+/// Hôte intranet : nom court sans point (`https://serveur`), hors IP.
+fn is_intranet_host(base: &str) -> bool {
+    let host = base
+        .split("://")
+        .nth(1)
+        .unwrap_or("")
+        .split(['/', ':'])
+        .next()
+        .unwrap_or("");
+    !host.is_empty() && !host.contains('.') && !host.starts_with('[')
+}
+
+/// Message d'erreur avec ses causes (reqwest masque la cause réelle :
+/// certificat inconnu, DNS, refus de connexion…).
+fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut s = e.to_string();
+    let mut cur = e.source();
+    while let Some(c) = cur {
+        let t = c.to_string();
+        if !s.contains(&t) {
+            s.push_str(" : ");
+            s.push_str(&t);
+        }
+        cur = c.source();
+    }
+    s
+}
+
 impl GitLab {
     pub fn new(base_url: &str, token: &str) -> Result<Self> {
-        let base = base_url.trim_end_matches('/').to_string();
+        let base = normalize_base(base_url);
         if !(base.starts_with("https://") || base.starts_with("http://")) {
             return Err(DevPilotError::InvalidConfig(format!(
                 "URL GitLab invalide : {base}"
             )));
         }
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("DevPilot/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("DevPilot/", env!("CARGO_PKG_VERSION")));
+        if is_intranet_host(&base) {
+            // Comme Windows (« ne pas utiliser le proxy pour les adresses
+            // locales ») : un nom sans domaine n'est joignable qu'en direct,
+            // le proxy de l'entreprise ne sait pas le résoudre.
+            builder = builder.no_proxy();
+        }
+        let http = builder
             .build()
             .map_err(|e| DevPilotError::Network(e.to_string()))?;
         Ok(Self {
@@ -205,15 +253,16 @@ impl GitLab {
             req = req.json(&b);
         }
         let resp = req.send().await.map_err(|e| {
+            let chain = error_chain(&e);
             let msg = if e.is_connect() {
                 format!(
-                    "connexion impossible à {} (VPN, proxy ou certificat ?) : {e}",
+                    "connexion impossible à {} (VPN, proxy ou certificat ?) : {chain}",
                     self.base
                 )
             } else if e.is_timeout() {
                 format!("délai dépassé pour {}", self.base)
             } else {
-                e.to_string()
+                chain
             };
             DevPilotError::Network(devpilot_security::redact(&msg))
         })?;
@@ -221,13 +270,26 @@ impl GitLab {
         if status.is_success() {
             return Ok(resp);
         }
+        // GitLab précise la cause d'un 401 dans `WWW-Authenticate`
+        // (error_description="Token has expired", "Token was revoked"…).
+        let www_auth = resp
+            .headers()
+            .get(reqwest::header::WWW_AUTHENTICATE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split("error_description=\"").nth(1))
+            .and_then(|v| v.split('"').next())
+            .map(str::to_string);
         let text = resp.text().await.unwrap_or_default();
         let detail = serde_json::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("message").or(v.get("error")).map(|m| m.to_string()))
             .unwrap_or_else(|| text.chars().take(300).collect());
         Err(DevPilotError::GitLab(match status {
-            StatusCode::UNAUTHORIZED => "token invalide ou expiré (401)".into(),
+            StatusCode::UNAUTHORIZED => format!(
+                "token refusé par {} (401) : {}",
+                self.base,
+                devpilot_security::redact(&www_auth.unwrap_or(detail))
+            ),
             StatusCode::FORBIDDEN => format!("permission refusée (403) : {detail}"),
             StatusCode::NOT_FOUND => {
                 format!("ressource introuvable ou non accessible (404) : {path}")
@@ -765,6 +827,31 @@ impl GitLab {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base_url_is_normalized() {
+        for u in [
+            "https://gitlab.interne",
+            " https://gitlab.interne/ ",
+            "https://gitlab.interne/api/v4",
+            "https://gitlab.interne/api/v4/",
+        ] {
+            assert_eq!(normalize_base(u), "https://gitlab.interne");
+        }
+        assert_eq!(
+            normalize_base("https://intra.local/gitlab/api/v4"),
+            "https://intra.local/gitlab"
+        );
+    }
+
+    #[test]
+    fn short_hosts_are_intranet() {
+        assert!(is_intranet_host("https://serveur"));
+        assert!(is_intranet_host("https://serveur:8443/gitlab"));
+        assert!(!is_intranet_host("https://gitlab.com"));
+        assert!(!is_intranet_host("https://gitlab.exemple.lan"));
+        assert!(!is_intranet_host("https://10.0.0.1"));
+    }
 
     #[test]
     fn project_ids_are_encoded() {
