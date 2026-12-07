@@ -3,6 +3,7 @@ import { Database, Download, History, Lock, Play, Plus, Save, Table2, Trash2, Un
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Label, PageHeader, Select, SkeletonRows, Tabs, Textarea } from "@/components/ui";
+import { PathInput } from "@/components/PathInput";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -73,7 +74,7 @@ function ConnectionDialog({ initial, onClose }: { initial: Partial<Conn>; onClos
         <div><Label>Nom</Label><Input value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></div>
         <div><Label>Type</Label><Select className="w-full" value={c.kind} onChange={(e) => { const k = e.target.value as Kind; setC({ ...c, kind: k, port: DEFAULT_PORT[k] }); }}><option value="mysql">MySQL / MariaDB</option><option value="postgres">PostgreSQL</option><option value="sqlite">SQLite</option><option value="mssql">SQL Server</option></Select></div>
         {c.kind === "sqlite" ? (
-          <div className="col-span-2"><Label>Fichier</Label><Input value={c.path ?? ""} onChange={(e) => setC({ ...c, path: e.target.value })} placeholder="C:\\Dev\\projet\\var\\data.db" /></div>
+          <div className="col-span-2"><Label>Fichier</Label><PathInput directory={false} title="Choisir le fichier SQLite" filters={[{ name: "Base SQLite", extensions: ["db", "sqlite", "sqlite3", "db3"] }, { name: "Tous les fichiers", extensions: ["*"] }]} value={c.path ?? ""} onChange={(v) => setC({ ...c, path: v })} placeholder="C:\\Dev\\projet\\var\\data.db" /></div>
         ) : (
           <>
             <div><Label>Hôte</Label><Input value={c.host} onChange={(e) => setC({ ...c, host: e.target.value, read_only: ["localhost", "127.0.0.1", "::1"].includes(e.target.value) ? c.read_only : true })} /></div>

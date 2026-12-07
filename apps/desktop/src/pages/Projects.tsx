@@ -7,6 +7,7 @@ import { useProjects } from "@/components/Topbar";
 import { Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, Input, Label, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
+import { PathInput } from "@/components/PathInput";
 import { useApp } from "@/lib/store";
 import type { DoctorReport, LifecycleReport, ProjectConfig, ProjectItem, WslStatus } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
@@ -394,11 +395,11 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
     if (!distro && wsl?.default) setDistro(wsl.default);
   }, [wsl, distro]);
 
-  const analyse = async () => {
+  const analyse = async (target = path) => {
     setBusy(true);
     setErr(null);
     try {
-      const r = await call<typeof scan>("scan_project", { path: path.trim(), wsl: env === "wsl" ? distro : null });
+      const r = await call<typeof scan>("scan_project", { path: target.trim(), wsl: env === "wsl" ? distro : null });
       setScan(r);
       setToml(r!.toml);
     } catch (e) {
@@ -434,14 +435,21 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Annuler</Button>
-          {scan ? <Button loading={busy} onClick={save}>Enregistrer le projet</Button> : <Button loading={busy} disabled={!path.trim()} onClick={analyse}>Analyser</Button>}
+          {scan ? <Button loading={busy} onClick={save}>Enregistrer le projet</Button> : <Button loading={busy} disabled={!path.trim()} onClick={() => analyse()}>Analyser</Button>}
         </>
       }
     >
       <div className="grid grid-cols-[1fr_160px_180px] gap-3">
         <div>
           <Label hint={env === "wsl" ? "chemin Linux (/home/…) ou \\\\wsl.localhost\\…" : "ex. C:\\Dev\\mon-projet"}>Dossier du projet</Label>
-          <Input value={path} onChange={(e) => { setPath(e.target.value); setScan(null); }} placeholder={env === "wsl" ? "/home/moi/projets/api" : "C:\\Dev\\mon-projet"} autoFocus />
+          <PathInput
+            value={path}
+            onChange={(v) => { setPath(v); setScan(null); }}
+            onPicked={(v) => void analyse(v)}
+            title="Choisir le dossier du projet"
+            placeholder={env === "wsl" ? "/home/moi/projets/api" : "C:\\Dev\\mon-projet"}
+            autoFocus
+          />
         </div>
         <div>
           <Label>Environnement</Label>
