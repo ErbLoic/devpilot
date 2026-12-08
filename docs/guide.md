@@ -19,6 +19,10 @@ DevPilot détecte Docker, PHP, Node.js et WSL, mais ne les installe jamais.
 - **Fiche projet** : une seule action principale (Start, ou Restart/Stop s'il tourne) ; le reste (simulation, export TOML, duplication, archivage, suppression) est dans le menu « ⋯ ».
 - **Ctrl+K** ouvre la palette de commandes ; **Ctrl+1…9** change de page ; **Ctrl+,** ouvre les paramètres.
 - Le bouton en haut du menu le réduit aux icônes (préférence mémorisée) ; le soleil/la lune en bas bascule le thème clair/sombre.
+- **Git** s'ouvre sur les modifications du projet actif : fichiers indexés et non indexés séparés, clic sur un fichier pour son diff, commit avec Ctrl+Entrée. « Tous les dépôts » résume chaque projet ; un clic en fait le projet actif.
+- **Bases de données** : connexions à gauche (types repérés par couleur, cadenas = lecture seule, « distant » en orange), puis les tables (filtrables), puis l'éditeur SQL et les données.
+- **Client API** : collections et historique à gauche ; en haut méthode + URL + Envoyer, au milieu Params/Headers/Body/Auth, en bas la réponse. Le menu « ⋯ » regroupe import/export et l'import cURL.
+- **Outils** : utilitaires classés par catégorie (formats, encodage, générateurs, texte et dates, référence, snippets).
 
 ## Windows et WSL
 Chaque projet choisit son environnement : `environment = "windows"` ou `"wsl"` avec `distribution = "Ubuntu"`. Les composants peuvent s'exécuter ailleurs : `symfony.execution`/`frontend.execution` = `project`, `windows`, `wsl` ou `docker`.

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, Download, History, Lock, Play, Plus, Save, Table2, Trash2, Unlock } from "lucide-react";
+import { Database, Download, History, Lock, Pencil, Play, Plus, Save, Search, Table2, Trash2, Unlock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Label, PageHeader, Select, SkeletonRows, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, Kbd, Label, Select, SkeletonRows, Tabs, Textarea } from "@/components/ui";
 import { PathInput } from "@/components/PathInput";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
@@ -37,7 +37,7 @@ function ResultTable({ r }: { r: Result }) {
   if (r.affected != null) return <div className="p-4 text-success">{r.affected} ligne(s) affectée(s) en {r.duration_ms} ms.</div>;
   return (
     <div>
-      <div className="flex items-center gap-2 border-b px-3 py-1.5 text-[12px] text-muted-foreground">
+      <div className="flex items-center gap-2 border-b bg-card/40 px-4 py-1.5 text-[12px] text-muted-foreground">
         {r.rows.length} ligne(s){r.truncated && " (limite de 5 000 atteinte)"} · {r.duration_ms} ms
         <span className="ml-auto" />
         <Button size="sm" variant="ghost" onClick={() => download("resultat.csv", toCsv(r), "text/csv")}><Download /> CSV</Button>
@@ -107,6 +107,22 @@ function ConnectionDialog({ initial, onClose }: { initial: Partial<Conn>; onClos
   );
 }
 
+const KIND_LABEL: Record<Kind, { short: string; name: string; color: string }> = {
+  postgres: { short: "Pg", name: "PostgreSQL", color: "#336791" },
+  mysql: { short: "My", name: "MySQL / MariaDB", color: "#c26b0a" },
+  sqlite: { short: "Sq", name: "SQLite", color: "#0f80cc" },
+  mssql: { short: "MS", name: "SQL Server", color: "#b8323a" },
+};
+
+function KindIcon({ kind }: { kind: Kind }) {
+  const k = KIND_LABEL[kind] ?? KIND_LABEL.sqlite;
+  return (
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-md font-mono text-[10.5px] font-bold text-white shadow-raised" style={{ background: k.color }} title={k.name}>
+      {k.short}
+    </span>
+  );
+}
+
 export function DatabasesPage() {
   const qc = useQueryClient();
   const { data: conns, error } = useQuery<ConnRow[]>({ queryKey: ["db-conns"], queryFn: () => call("db_connections") });
@@ -114,43 +130,101 @@ export function DatabasesPage() {
   const [sel, setSel] = useState<string | null>(null);
   const [edit, setEdit] = useState<Partial<Conn> | null>(null);
   const current = conns?.find((c) => c.connection.name === sel) ?? conns?.[0];
+  const detected = sugg?.filter((s) => !conns?.some((c) => c.connection.port === s.port && c.connection.host === s.host)) ?? [];
   useEffect(() => {
     if (!sel && conns?.[0]) setSel(conns[0].connection.name);
   }, [conns, sel]);
 
   return (
-    <div>
-      <PageHeader title="Bases de données" icon={<Database />} description="MySQL / MariaDB, PostgreSQL, SQLite · mots de passe dans le Gestionnaire d'identifiants Windows" actions={<Button onClick={() => setEdit({})}><Plus /> Connexion</Button>} />
-      <div className="grid grid-cols-[260px_1fr] gap-4 px-6 pb-8">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader title="Connexions" />
-            {error && <ErrorBox error={error} />}
-            {conns && !conns.length && <div className="p-3 text-[12px] text-muted-foreground">Aucune connexion.</div>}
-            {conns?.map(({ connection: c, local }) => (
-              <div key={c.name} className={cn("group flex items-center gap-2 px-3 py-2 hover:bg-muted/50", current?.connection.name === c.name && "bg-muted")}>
-                <button className="min-w-0 flex-1 text-left" onClick={() => setSel(c.name)}>
-                  <div className="flex items-center gap-1.5 font-medium">{c.read_only ? <Lock className="size-3 text-warning" /> : <Unlock className="size-3 text-success" />}{c.name}</div>
-                  <div className="truncate text-[11px] text-muted-foreground">{c.kind} · {c.kind === "sqlite" ? c.path : `${c.host}:${c.port}`} {!local && <Badge tone="warning">distant</Badge>}</div>
-                </button>
-                <button className="opacity-0 group-hover:opacity-100" title="Modifier" onClick={() => setEdit(c)}><Save className="size-3.5 text-muted-foreground" /></button>
-                <button className="opacity-0 group-hover:opacity-100" title="Supprimer" onClick={async () => { if (await confirmAction({ title: "Supprimer la connexion", message: `« ${c.name} » et son mot de passe seront supprimés de DevPilot (la base n'est pas touchée).` })) { await runAction(() => call("db_remove", { name: c.name }), { success: "Connexion supprimée" }); qc.invalidateQueries({ queryKey: ["db-conns"] }); } }}><Trash2 className="size-3.5 text-muted-foreground" /></button>
-              </div>
-            ))}
-          </Card>
-          {!!sugg?.length && (
-            <Card>
-              <CardHeader title="Détectées dans Docker" />
-              {sugg.filter((s) => !conns?.some((c) => c.connection.port === s.port && c.connection.host === s.host)).map((s) => (
-                <button key={s.container} className="block w-full px-3 py-2 text-left hover:bg-muted/50" onClick={() => setEdit({ name: s.name, kind: s.kind, host: s.host, port: s.port, environment: "docker", read_only: false })}>
-                  <div className="font-medium">{s.name}</div>
-                  <div className="text-[11px] text-muted-foreground">{s.kind} · {s.host}:{s.port} · ajouter</div>
+    <div className="flex h-[calc(100vh-3rem)]">
+      <aside className="flex w-[260px] shrink-0 flex-col border-r bg-sidebar/40">
+        <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-[15px] font-semibold tracking-tight">Bases de données</h1>
+            <div className="truncate text-[11.5px] text-muted-foreground" title="MySQL / MariaDB, PostgreSQL, SQLite, SQL Server · mots de passe dans le Gestionnaire d'identifiants Windows">
+              Mots de passe : coffre Windows
+            </div>
+          </div>
+          <Button size="icon" className="h-8 w-8" onClick={() => setEdit({})} aria-label="Nouvelle connexion" title="Nouvelle connexion">
+            <Plus />
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
+          {error && <ErrorBox error={error} />}
+          {conns && !conns.length && <div className="px-3 py-4 text-[12px] text-muted-foreground">Aucune connexion.</div>}
+          <div className="space-y-px">
+            {conns?.map(({ connection: c, local }) => {
+              const active = current?.connection.name === c.name;
+              return (
+                <div key={c.name} className={cn("group flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors", active ? "bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))]" : "hover:bg-muted/50")}>
+                  <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => setSel(c.name)}>
+                    <KindIcon kind={c.kind} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <span className="truncate">{c.name}</span>
+                        {c.read_only ? <Lock className="size-3 shrink-0 text-warning" aria-label="lecture seule" /> : null}
+                      </span>
+                      <span className="block truncate text-[11.5px] text-muted-foreground">
+                        {c.kind === "sqlite" ? c.path : `${c.host}:${c.port}`}
+                      </span>
+                    </span>
+                    {!local && <Badge tone="warning">distant</Badge>}
+                  </button>
+                  <span className="flex opacity-0 transition-opacity group-hover:opacity-100">
+                    <button className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground" title="Modifier" aria-label={`Modifier ${c.name}`} onClick={() => setEdit(c)}>
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      className="rounded p-1 text-muted-foreground hover:bg-background hover:text-danger"
+                      title="Supprimer"
+                      aria-label={`Supprimer ${c.name}`}
+                      onClick={async () => {
+                        if (await confirmAction({ title: "Supprimer la connexion", message: `« ${c.name} » et son mot de passe seront supprimés de DevPilot (la base n'est pas touchée).` })) {
+                          await runAction(() => call("db_remove", { name: c.name }), { success: "Connexion supprimée" });
+                          qc.invalidateQueries({ queryKey: ["db-conns"] });
+                        }
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {!!detected.length && (
+            <>
+              <div className="px-2 pb-1.5 pt-5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">Détectées dans Docker</div>
+              {detected.map((s) => (
+                <button
+                  key={s.container}
+                  className="flex w-full items-center gap-2.5 rounded-lg border border-dashed px-2 py-2 text-left transition-colors hover:border-input hover:bg-muted/40"
+                  onClick={() => setEdit({ name: s.name, kind: s.kind, host: s.host, port: s.port, environment: "docker", read_only: false })}
+                >
+                  <KindIcon kind={s.kind} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{s.name}</span>
+                    <span className="block truncate text-[11.5px] text-muted-foreground">
+                      {s.host}:{s.port} · {s.container}
+                    </span>
+                  </span>
+                  <Plus className="size-3.5 text-muted-foreground" />
                 </button>
               ))}
-            </Card>
+            </>
           )}
         </div>
-        {current ? <Explorer key={current.connection.name} conn={current.connection} local={current.local} /> : <Card><Empty icon={<Database />} title="Aucune connexion" description="Ajoutez une connexion ou choisissez une base détectée dans Docker." /></Card>}
+      </aside>
+      <div className="min-w-0 flex-1">
+        {current ? (
+          <Explorer key={current.connection.name} conn={current.connection} local={current.local} />
+        ) : (
+          <div className="p-6">
+            <Card>
+              <Empty icon={<Database />} title="Aucune connexion" description="Ajoutez une connexion ou choisissez une base détectée dans Docker." action={<Button onClick={() => setEdit({})}><Plus /> Nouvelle connexion</Button>} />
+            </Card>
+          </div>
+        )}
       </div>
       {edit && <ConnectionDialog initial={edit} onClose={() => setEdit(null)} />}
     </div>
@@ -161,6 +235,7 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
   const name = conn.name;
   const [db, setDb] = useState(conn.database);
   const [table, setTable] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
   const [tab, setTab] = useState<"data" | "columns" | "sql" | "history">("sql");
   const [page, setPage] = useState(0);
   const [sql, setSql] = useState("SELECT 1");
@@ -174,6 +249,7 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
   const { data: columns } = useQuery({ queryKey: ["db-cols", name, db, table], queryFn: () => act("columns", { table }) as Promise<{ name: string; data_type: string; nullable: boolean; key: string; default?: string }[]>, enabled: !!table && tab === "columns" });
   const { data: rows, error: rowsErr, isFetching } = useQuery({ queryKey: ["db-browse", name, db, table, page], queryFn: () => act("browse", { table, limit: 100, offset: page * 100 }) as Promise<Result>, enabled: !!table && tab === "data" });
   const { data: history } = useQuery({ queryKey: ["db-hist", name, result], queryFn: () => act("history") as Promise<{ connection: string; sql: string; at: string; ms: number }[]>, enabled: tab === "history" });
+  const shown = tables?.filter((t) => t.toLowerCase().includes(filter.toLowerCase()));
 
   const run = async () => {
     setBusy(true);
@@ -187,73 +263,188 @@ function Explorer({ conn, local }: { conn: Conn; local: boolean }) {
     if (r !== undefined) setRestoreOpen(false);
   };
 
-  if (connErr) return <Card><CardHeader title={name} /><ErrorBox error={connErr} /></Card>;
+  if (connErr)
+    return (
+      <div className="p-6">
+        <Card>
+          <CardHeader title={name} icon={<Database />} />
+          <ErrorBox error={connErr} />
+        </Card>
+      </div>
+    );
   return (
-    <div className="grid min-w-0 grid-cols-[220px_1fr] gap-4">
+    <div className="flex h-full min-h-0">
       {restoreOpen && <RestoreDialog name={name} onPick={restore} onClose={() => setRestoreOpen(false)} />}
-      <Card className="max-h-[calc(100vh-9rem)] overflow-auto">
+      <div className="flex w-[230px] shrink-0 flex-col border-r">
         <div className="space-y-2 border-b p-3">
-          <div className="text-[12px] text-muted-foreground">{version ? `Connecté · ${String(version).slice(0, 40)}` : "Connexion…"}</div>
-          {conn.kind !== "sqlite" && <Select className="w-full" value={db} onChange={(e) => { setDb(e.target.value); setTable(null); }}>{(dbs ?? [db]).map((d) => <option key={d}>{d}</option>)}</Select>}
+          <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <span className={cn("size-1.5 shrink-0 rounded-full", version ? "bg-success" : "animate-pulse bg-muted-foreground/50")} />
+            <span className="truncate" title={version ? String(version) : undefined}>
+              {version ? `Connecté · ${String(version).slice(0, 40)}` : "Connexion…"}
+            </span>
+          </div>
+          {conn.kind !== "sqlite" && (
+            <Select
+              className="w-full"
+              value={db}
+              onChange={(e) => {
+                setDb(e.target.value);
+                setTable(null);
+              }}
+            >
+              {(dbs ?? [db]).map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </Select>
+          )}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input className="h-8 pl-8" placeholder="Filtrer les tables…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          </div>
         </div>
-        {tLoading && <SkeletonRows />}
-        {tables?.map((t) => (
-          <button key={t} className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted/50", table === t && "bg-muted")} onClick={() => { setTable(t); setTab("data"); setPage(0); }}>
-            <Table2 className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{t}</span>
-          </button>
-        ))}
-      </Card>
-      <Card className="min-w-0">
-        <div className={cn("flex items-center gap-2 border-b px-4 py-2 text-[12px]", conn.read_only ? "bg-warning/5" : local ? "" : "bg-danger/5")}>
-          {conn.read_only ? <Lock className="size-3.5 text-warning" /> : <Unlock className="size-3.5 text-success" />}
-          <span className="font-medium">{name}</span>
-          <Badge tone={local ? "neutral" : "danger"}>{conn.environment || (local ? "local" : "distant")}</Badge>
-          <span className="text-muted-foreground">{conn.read_only ? "lecture seule" : "écriture autorisée"}</span>
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => runAction(() => act("dump") as Promise<string>, { success: (m) => String(m) })}><Download /> Dump</Button>
-          <Button size="sm" variant="ghost" disabled={conn.read_only} title={conn.read_only ? "Connexion en lecture seule" : undefined} onClick={() => setRestoreOpen(true)}><History /> Restaurer</Button>
+        <div className="min-h-0 flex-1 overflow-auto p-1.5">
+          {tLoading && <SkeletonRows />}
+          {shown?.map((t) => (
+            <button
+              key={t}
+              className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors", table === t ? "bg-accent/15 text-foreground" : "hover:bg-muted/60")}
+              onClick={() => {
+                setTable(t);
+                setTab("data");
+                setPage(0);
+              }}
+            >
+              <Table2 className={cn("size-3.5 shrink-0", table === t ? "text-accent" : "text-muted-foreground")} />
+              <span className="truncate">{t}</span>
+            </button>
+          ))}
+          {shown && !shown.length && <div className="px-2.5 py-3 text-[12px] text-muted-foreground">Aucune table.</div>}
+        </div>
+        {tables && <div className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">{tables.length} table(s)</div>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className={cn("flex items-center gap-2 border-b px-4 py-2.5", conn.read_only ? "bg-warning/[0.06]" : local ? "" : "bg-danger/[0.06]")}>
+          <KindIcon kind={conn.kind} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate font-semibold">{name}</span>
+              <Badge tone={local ? "neutral" : "danger"}>{conn.environment || (local ? "local" : "distant")}</Badge>
+            </div>
+            <div className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+              {conn.read_only ? <Lock className="size-3 text-warning" /> : <Unlock className="size-3 text-success" />}
+              {conn.read_only ? "lecture seule" : "écriture autorisée"}
+            </div>
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            <Button size="sm" variant="ghost" onClick={() => runAction(() => act("dump") as Promise<string>, { success: (m) => String(m) })}>
+              <Download /> Dump
+            </Button>
+            <Button size="sm" variant="ghost" disabled={conn.read_only} title={conn.read_only ? "Connexion en lecture seule" : undefined} onClick={() => setRestoreOpen(true)}>
+              <History /> Restaurer
+            </Button>
+          </div>
         </div>
         <Tabs value={tab} onChange={setTab} tabs={[{ id: "sql", label: "Éditeur SQL" }, { id: "data", label: table ? `Données · ${table}` : "Données" }, { id: "columns", label: "Colonnes" }, { id: "history", label: "Historique" }]} />
-        {tab === "sql" && (
-          <div>
-            <div className="p-3">
-              <Textarea rows={8} value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={(e) => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); void run(); } }} />
-              <div className="mt-2 flex items-center gap-2">
-                <Button loading={busy} onClick={run}><Play /> Exécuter</Button>
-                <span className="text-[11px] text-muted-foreground">Ctrl+Entrée · une instruction à la fois · DROP / TRUNCATE / DELETE ou UPDATE sans WHERE : confirmation renforcée</span>
+        <div className="min-h-0 flex-1 overflow-auto">
+          {tab === "sql" && (
+            <div>
+              <div className="border-b bg-card/40 p-4">
+                <Textarea
+                  rows={8}
+                  value={sql}
+                  onChange={(e) => setSql(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey && e.key === "Enter") {
+                      e.preventDefault();
+                      void run();
+                    }
+                  }}
+                />
+                <div className="mt-2.5 flex items-center gap-3">
+                  <Button loading={busy} onClick={run}>
+                    {!busy && <Play />} Exécuter
+                  </Button>
+                  <span className="text-[11.5px] text-muted-foreground">
+                    <Kbd>Ctrl</Kbd> <Kbd>Entrée</Kbd> · une instruction à la fois · DROP, TRUNCATE, DELETE ou UPDATE sans WHERE : confirmation renforcée
+                  </span>
+                </div>
               </div>
+              {result ? <ResultTable r={result} /> : <div className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">Le résultat de la requête s'affichera ici.</div>}
             </div>
-            {result && <div className="border-t"><ResultTable r={result} /></div>}
-          </div>
-        )}
-        {tab === "data" && (!table ? <Empty title="Choisissez une table" /> : rowsErr ? <ErrorBox error={rowsErr} /> : !rows ? <SkeletonRows /> : (
-          <div>
-            <ResultTable r={rows} />
-            <div className="flex items-center justify-end gap-2 border-t px-3 py-2">
-              <Button size="sm" variant="secondary" disabled={page === 0 || isFetching} onClick={() => setPage(page - 1)}>Précédent</Button>
-              <span className="text-[12px] text-muted-foreground">page {page + 1}</span>
-              <Button size="sm" variant="secondary" disabled={rows.rows.length < 100 || isFetching} onClick={() => setPage(page + 1)}>Suivant</Button>
-            </div>
-          </div>
-        ))}
-        {tab === "columns" && (!table ? <Empty title="Choisissez une table" /> : (
-          <table className="table-base">
-            <thead><tr><th>Colonne</th><th>Type</th><th>Null</th><th>Clé</th><th>Défaut</th></tr></thead>
-            <tbody>{columns?.map((c) => <tr key={c.name}><td className="mono font-medium">{c.name}</td><td className="mono">{c.data_type}</td><td>{c.nullable ? "oui" : "non"}</td><td>{c.key && <Badge tone="accent">{c.key}</Badge>}</td><td className="mono text-muted-foreground">{c.default ?? ""}</td></tr>)}</tbody>
-          </table>
-        ))}
-        {tab === "history" && (
-          <ul className="divide-y">
-            {history?.filter((h) => h.connection === name).map((h, i) => (
-              <li key={i} className="flex items-center gap-3 px-4 py-2">
-                <code className="min-w-0 flex-1 truncate">{h.sql}</code>
-                <span className="text-[11px] text-muted-foreground">{h.ms} ms</span>
-                <Button size="sm" variant="ghost" onClick={() => { setSql(h.sql); setTab("sql"); }}>Reprendre</Button>
-              </li>
+          )}
+          {tab === "data" &&
+            (!table ? (
+              <Empty icon={<Table2 />} title="Choisissez une table" description="Cliquez sur une table à gauche pour parcourir ses données." />
+            ) : rowsErr ? (
+              <ErrorBox error={rowsErr} />
+            ) : !rows ? (
+              <SkeletonRows />
+            ) : (
+              <div>
+                <ResultTable r={rows} />
+                <div className="flex items-center justify-end gap-2 border-t px-4 py-2">
+                  <Button size="sm" variant="secondary" disabled={page === 0 || isFetching} onClick={() => setPage(page - 1)}>
+                    Précédent
+                  </Button>
+                  <span className="text-[12px] tabular-nums text-muted-foreground">page {page + 1}</span>
+                  <Button size="sm" variant="secondary" disabled={rows.rows.length < 100 || isFetching} onClick={() => setPage(page + 1)}>
+                    Suivant
+                  </Button>
+                </div>
+              </div>
             ))}
-            {!history?.some((h) => h.connection === name) && <li className="p-4 text-muted-foreground">Aucune requête.</li>}
-          </ul>
-        )}
-      </Card>
+          {tab === "columns" &&
+            (!table ? (
+              <Empty icon={<Table2 />} title="Choisissez une table" />
+            ) : (
+              <table className="table-base">
+                <thead>
+                  <tr>
+                    <th>Colonne</th>
+                    <th>Type</th>
+                    <th>Null</th>
+                    <th>Clé</th>
+                    <th>Défaut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {columns?.map((c) => (
+                    <tr key={c.name}>
+                      <td className="mono font-medium">{c.name}</td>
+                      <td className="mono text-muted-foreground">{c.data_type}</td>
+                      <td>{c.nullable ? "oui" : "non"}</td>
+                      <td>{c.key && <Badge tone="accent">{c.key}</Badge>}</td>
+                      <td className="mono text-muted-foreground">{c.default ?? ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          {tab === "history" && (
+            <ul className="divide-y">
+              {history
+                ?.filter((h) => h.connection === name)
+                .map((h, i) => (
+                  <li key={i} className="flex items-center gap-3 px-4 py-2">
+                    <code className="min-w-0 flex-1 truncate">{h.sql}</code>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{h.ms} ms</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setSql(h.sql);
+                        setTab("sql");
+                      }}
+                    >
+                      Reprendre
+                    </Button>
+                  </li>
+                ))}
+              {!history?.some((h) => h.connection === name) && <li className="p-6 text-center text-muted-foreground">Aucune requête.</li>}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

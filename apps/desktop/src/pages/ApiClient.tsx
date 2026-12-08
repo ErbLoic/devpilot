@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FolderPlus, Network, Plus, Save, Send, Star, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Folder, FolderPlus, History, Network, Plus, Save, Send, SlidersHorizontal, Star, Terminal, Trash2, Upload, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, CardHeader, Dialog, Empty, Input, Label, PageHeader, Pre, Select, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Dialog, Empty, Input, Kbd, Label, MoreMenu, Pre, Select, Tabs, Textarea } from "@/components/ui";
 import { call, errorMessage } from "@/lib/api";
 import * as ac from "@/lib/apiclient";
 import type { ApiRequest, ApiStore, Environment, KV } from "@/lib/apiclient";
@@ -137,144 +137,281 @@ export function ApiClientPage() {
 
   const bodyType = req.body.type;
   return (
-    <div>
-      <PageHeader
-        title="Client API"
-        icon={<Network />}
-        description="Requêtes envoyées uniquement à votre demande. Secrets dans le Gestionnaire d'identifiants Windows, masqués à l'export."
-        actions={
-          <>
-            <Select value={store?.activeEnv ?? ""} onChange={(e) => store && update({ ...store, activeEnv: e.target.value })}>
-              <option value="">Aucun environnement</option>
-              {store?.environments.map((e) => <option key={e.name}>{e.name}</option>)}
-            </Select>
-            <Button variant="secondary" size="sm" onClick={() => setDialog("envs")}>Variables</Button>
-            <Button variant="secondary" size="sm" onClick={() => { setText(""); setDialog("curl-in"); }}><Upload /> cURL</Button>
-            <Button variant="secondary" size="sm" disabled={!req.url} onClick={() => { try { setText(ac.toCurl(ac.resolve(req, env?.vars ?? []))); setDialog("curl-out"); } catch (e) { toast.error((e as Error).message); } }}><Download /> cURL</Button>
-          </>
-        }
-      />
-      <div className="grid grid-cols-[260px_1fr] gap-4 px-6 pb-8">
-        <Card className="h-fit max-h-[calc(100vh-9rem)] overflow-auto">
-          <CardHeader
-            title="Collections"
-            actions={
-              <>
-                <Button size="icon" variant="ghost" title="Nouvelle requête" onClick={() => { setReq(ac.emptyRequest()); setResp(null); }}><Plus /></Button>
-                <Button size="icon" variant="ghost" title="Nouvelle collection" onClick={() => { const n = window.prompt("Nom de la collection"); if (n && store) void update({ ...store, collections: [...store.collections, { name: n, requests: [] }] }); }}><FolderPlus /></Button>
-                <Button size="icon" variant="ghost" title="Importer" onClick={() => { setText(""); setDialog("import"); }}><Upload /></Button>
-                <Button size="icon" variant="ghost" title="Exporter" onClick={() => setDialog("export")}><Download /></Button>
-              </>
-            }
-          />
+    <div className="flex h-[calc(100vh-3rem)]">
+      <aside className="flex w-[272px] shrink-0 flex-col border-r bg-sidebar/40">
+        <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-[15px] font-semibold tracking-tight">Client API</h1>
+            <div className="truncate text-[11.5px] text-muted-foreground">Collections et historique</div>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <Button size="icon" className="h-8 w-8" title="Nouvelle requête" aria-label="Nouvelle requête" onClick={() => { setReq(ac.emptyRequest()); setResp(null); setErr(null); }}>
+              <Plus />
+            </Button>
+            <MoreMenu
+              items={[
+                { label: "Nouvelle collection", icon: <FolderPlus />, onClick: () => { const n = window.prompt("Nom de la collection"); if (n && store) void update({ ...store, collections: [...store.collections, { name: n, requests: [] }] }); } },
+                { label: "Importer une collection", icon: <Upload />, onClick: () => { setText(""); setDialog("import"); } },
+                { label: "Exporter les collections", icon: <Download />, onClick: () => setDialog("export") },
+                { label: "Importer une commande cURL", icon: <Terminal />, onClick: () => { setText(""); setDialog("curl-in"); } },
+              ]}
+            />
+          </div>
+        </div>
+        <div className="flex gap-1.5 px-3 pb-3">
+          <Select className="min-w-0 flex-1" value={store?.activeEnv ?? ""} onChange={(e) => store && update({ ...store, activeEnv: e.target.value })} aria-label="Environnement">
+            <option value="">Aucun environnement</option>
+            {store?.environments.map((e) => (
+              <option key={e.name}>{e.name}</option>
+            ))}
+          </Select>
+          <Button variant="secondary" size="icon" className="h-8 w-8 shrink-0" title="Environnements et variables" aria-label="Variables" onClick={() => setDialog("envs")}>
+            <SlidersHorizontal />
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
           {store?.collections.map((c) => (
-            <div key={c.name} className="py-1">
-              <div className="px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{c.name}</div>
-              {[...c.requests].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)).map((r) => (
-                <div key={r.id} className={cn("group flex items-center gap-2 px-3 py-1 hover:bg-muted/50", r.id === req.id && "bg-muted")}>
-                  <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => { setReq(r); setResp(null); }}>
-                    <span className="w-12 shrink-0 font-mono text-[10px] font-semibold text-accent">{r.method}</span>
-                    <span className="truncate">{r.name}</span>
-                  </button>
-                  <button title="Favori" onClick={() => update({ ...store, collections: store.collections.map((x) => (x === c ? { ...x, requests: x.requests.map((y) => (y.id === r.id ? { ...y, favorite: !y.favorite } : y)) } : x)) })}><Star className={cn("size-3.5", r.favorite ? "fill-warning text-warning" : "text-muted-foreground opacity-0 group-hover:opacity-100")} /></button>
-                  <button title="Supprimer" onClick={() => update({ ...store, collections: store.collections.map((x) => (x === c ? { ...x, requests: x.requests.filter((y) => y.id !== r.id) } : x)) })}><Trash2 className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100" /></button>
-                </div>
-              ))}
-              {!c.requests.length && <div className="px-3 py-1 text-[12px] text-muted-foreground">vide</div>}
+            <div key={c.name} className="pb-2">
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                <Folder className="size-3" /> {c.name}
+                <span className="ml-auto font-normal normal-case tracking-normal">{c.requests.length || ""}</span>
+              </div>
+              {[...c.requests]
+                .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
+                .map((r) => (
+                  <div key={r.id} className={cn("group flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors", r.id === req.id ? "bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))]" : "hover:bg-muted/50")}>
+                    <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => { setReq(r); setResp(null); setErr(null); }}>
+                      <MethodTag method={r.method} />
+                      <span className="truncate">{r.name}</span>
+                    </button>
+                    <button title="Favori" aria-label="Favori" onClick={() => update({ ...store, collections: store.collections.map((x) => (x === c ? { ...x, requests: x.requests.map((y) => (y.id === r.id ? { ...y, favorite: !y.favorite } : y)) } : x)) })}>
+                      <Star className={cn("size-3.5", r.favorite ? "fill-warning text-warning" : "text-muted-foreground opacity-0 group-hover:opacity-100")} />
+                    </button>
+                    <button title="Supprimer" aria-label="Supprimer la requête" onClick={() => update({ ...store, collections: store.collections.map((x) => (x === c ? { ...x, requests: x.requests.filter((y) => y.id !== r.id) } : x)) })}>
+                      <Trash2 className="size-3.5 text-muted-foreground opacity-0 hover:text-danger group-hover:opacity-100" />
+                    </button>
+                  </div>
+                ))}
+              {!c.requests.length && <div className="px-2 py-1 text-[12px] text-muted-foreground/70">Aucune requête enregistrée</div>}
             </div>
           ))}
-          <div className="border-t py-1">
-            <div className="px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Historique</div>
-            {store?.history.slice(0, 20).map((r) => (
-              <button key={r.id} className="flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-muted/50" onClick={() => { setReq({ ...r, id: crypto.randomUUID() }); setResp(null); }}>
-                <span className="w-12 shrink-0 font-mono text-[10px] font-semibold text-muted-foreground">{r.method}</span>
-                <span className="truncate text-[12px] text-muted-foreground">{r.url}</span>
-              </button>
-            ))}
-          </div>
-        </Card>
+          {!!store?.history.length && (
+            <div className="border-t pt-2">
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                <History className="size-3" /> Historique
+              </div>
+              {store.history.slice(0, 20).map((r) => (
+                <button key={r.id} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-muted/50" onClick={() => { setReq({ ...r, id: crypto.randomUUID() }); setResp(null); setErr(null); }}>
+                  <MethodTag method={r.method} />
+                  <span className="truncate font-mono text-[11.5px] text-muted-foreground">{r.url}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </aside>
 
-        <div className="min-w-0 space-y-4">
-          <Card className="p-3">
-            <div className="flex gap-2">
-              <Input className="w-56" value={req.name} onChange={(e) => setReq({ ...req, name: e.target.value })} />
-              <Button variant="ghost" size="sm" onClick={saveRequest}><Save /> Enregistrer</Button>
+      <section className="flex min-w-0 flex-1 flex-col">
+        <div className="space-y-2.5 border-b px-5 pb-3.5 pt-4">
+          <div className="flex items-center gap-2">
+            <input
+              className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 font-display text-[16px] font-semibold tracking-tight outline-none ring-accent/30 transition-shadow hover:bg-muted/40 focus:ring-2"
+              value={req.name}
+              onChange={(e) => setReq({ ...req, name: e.target.value })}
+              aria-label="Nom de la requête"
+            />
+            <Button variant="ghost" size="sm" onClick={saveRequest}>
+              <Save /> Enregistrer
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!req.url}
+              title="Copier la requête en commande cURL (secrets masqués)"
+              onClick={() => {
+                try {
+                  setText(ac.toCurl(ac.resolve(req, env?.vars ?? [])));
+                  setDialog("curl-out");
+                } catch (e) {
+                  toast.error((e as Error).message);
+                }
+              }}
+            >
+              <Terminal /> cURL
+            </Button>
+          </div>
+          <div className="flex items-stretch overflow-hidden rounded-lg border border-input bg-background/60 shadow-sm focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+            <select
+              value={req.method}
+              onChange={(e) => setReq({ ...req, method: e.target.value })}
+              className={cn("w-28 cursor-pointer border-r border-input bg-transparent px-3 font-mono text-[12.5px] font-semibold outline-none", methodColor(req.method))}
+              aria-label="Méthode"
+            >
+              {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => (
+                <option key={m} className="text-foreground">
+                  {m}
+                </option>
+              ))}
+            </select>
+            <input className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-[12.5px] outline-none placeholder:text-muted-foreground/70" placeholder="{{base}}/api/users" value={req.url} onChange={(e) => setReq({ ...req, url: e.target.value })} onKeyDown={(e) => e.key === "Enter" && send()} aria-label="URL" />
+            <Button loading={busy} onClick={send} title="Ctrl+Entrée" className="m-1 h-auto">
+              {!busy && <Send />} Envoyer
+            </Button>
+          </div>
+          {missing.length > 0 && (
+            <div className="text-[12px] text-warning">
+              Variables non définies :{" "}
+              {missing.map((m) => (
+                <code key={m} className="mr-1">{`{{${m}}}`}</code>
+              ))}
             </div>
-            <div className="mt-2 flex gap-2">
-              <Select value={req.method} onChange={(e) => setReq({ ...req, method: e.target.value })} className="w-28 font-mono">
-                {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => <option key={m}>{m}</option>)}
-              </Select>
-              <Input className="mono flex-1" placeholder="{{base}}/api/users" value={req.url} onChange={(e) => setReq({ ...req, url: e.target.value })} onKeyDown={(e) => e.key === "Enter" && send()} />
-              <Button loading={busy} onClick={send} title="Ctrl+Entrée"><Send /> Envoyer</Button>
-            </div>
-            {missing.length > 0 && <div className="mt-2 text-[12px] text-warning">Variables non définies : {missing.map((m) => <code key={m} className="mr-1">{`{{${m}}}`}</code>)}</div>}
-          </Card>
-          <Card>
-            <Tabs value={tab} onChange={setTab} tabs={[{ id: "params", label: "Params", count: req.query.length || undefined }, { id: "headers", label: "Headers", count: req.headers.length || undefined }, { id: "body", label: "Body" }, { id: "auth", label: "Auth" }]} />
-            <div className="p-3">
-              {tab === "params" && <KVEditor rows={req.query} onChange={(query) => setReq({ ...req, query })} placeholder="paramètre" />}
-              {tab === "headers" && <KVEditor rows={req.headers} onChange={(headers) => setReq({ ...req, headers })} placeholder="en-tête" secretHint />}
-              {tab === "body" && (
-                <div className="space-y-2">
-                  <Select value={bodyType} onChange={(e) => {
+          )}
+        </div>
+
+        <div className="max-h-[45%] shrink-0 overflow-auto border-b">
+          <Tabs value={tab} onChange={setTab} className="sticky top-0 z-10 bg-background/90 backdrop-blur" tabs={[{ id: "params", label: "Params", count: req.query.length || undefined }, { id: "headers", label: "Headers", count: req.headers.length || undefined }, { id: "body", label: "Body" }, { id: "auth", label: "Auth" }]} />
+          <div className="px-5 py-3">
+            {tab === "params" && <KVEditor rows={req.query} onChange={(query) => setReq({ ...req, query })} placeholder="paramètre" />}
+            {tab === "headers" && <KVEditor rows={req.headers} onChange={(headers) => setReq({ ...req, headers })} placeholder="en-tête" secretHint />}
+            {tab === "body" && (
+              <div className="space-y-2">
+                <Select
+                  value={bodyType}
+                  onChange={(e) => {
                     const t = e.target.value as ac.Body["type"];
                     setReq({ ...req, body: t === "none" ? { type: "none" } : t === "json" || t === "text" ? { type: t, text: "text" in req.body ? req.body.text : "" } : { type: t, fields: "fields" in req.body ? req.body.fields : [] } });
-                  }}>
-                    <option value="none">Aucun</option><option value="json">JSON</option><option value="text">Texte</option><option value="form">Form (urlencoded)</option><option value="multipart">Multipart</option>
-                  </Select>
-                  {(req.body.type === "json" || req.body.type === "text") && (
-                    <>
-                      <Textarea rows={10} value={req.body.text} onChange={(e) => setReq({ ...req, body: { ...(req.body as { type: "json"; text: string }), text: e.target.value } })} />
-                      {req.body.type === "json" && <Button size="sm" variant="ghost" onClick={() => { try { setReq({ ...req, body: { type: "json", text: JSON.stringify(JSON.parse((req.body as { text: string }).text), null, 2) } }); } catch (e) { toast.error((e as Error).message); } }}>Formater</Button>}
-                    </>
-                  )}
-                  {(req.body.type === "form" || req.body.type === "multipart") && <KVEditor rows={req.body.fields} onChange={(fields) => setReq({ ...req, body: { type: req.body.type as "form", fields } })} placeholder="champ" />}
-                </div>
-              )}
-              {tab === "auth" && (
-                <div className="space-y-2">
-                  <Select value={req.auth.type} onChange={(e) => {
+                  }}
+                >
+                  <option value="none">Aucun</option>
+                  <option value="json">JSON</option>
+                  <option value="text">Texte</option>
+                  <option value="form">Form (urlencoded)</option>
+                  <option value="multipart">Multipart</option>
+                </Select>
+                {(req.body.type === "json" || req.body.type === "text") && (
+                  <>
+                    <Textarea rows={8} value={req.body.text} onChange={(e) => setReq({ ...req, body: { ...(req.body as { type: "json"; text: string }), text: e.target.value } })} />
+                    {req.body.type === "json" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          try {
+                            setReq({ ...req, body: { type: "json", text: JSON.stringify(JSON.parse((req.body as { text: string }).text), null, 2) } });
+                          } catch (e) {
+                            toast.error((e as Error).message);
+                          }
+                        }}
+                      >
+                        Formater
+                      </Button>
+                    )}
+                  </>
+                )}
+                {(req.body.type === "form" || req.body.type === "multipart") && <KVEditor rows={req.body.fields} onChange={(fields) => setReq({ ...req, body: { type: req.body.type as "form", fields } })} placeholder="champ" />}
+              </div>
+            )}
+            {tab === "auth" && (
+              <div className="space-y-2">
+                <Select
+                  value={req.auth.type}
+                  onChange={(e) => {
                     const t = e.target.value;
                     setReq({ ...req, auth: t === "bearer" ? { type: "bearer", token: "{{token}}" } : t === "basic" ? { type: "basic", username: "", password: "{{password}}" } : t === "api_key" ? { type: "api_key", name: "X-API-Key", value: "{{api_key}}", in_query: false } : { type: "none" } });
-                  }}>
-                    <option value="none">Aucune</option><option value="bearer">Bearer</option><option value="basic">Basic</option><option value="api_key">API Key</option>
-                  </Select>
-                  {req.auth.type === "bearer" && <Input className="mono" type="password" value={req.auth.token} onChange={(e) => setReq({ ...req, auth: { type: "bearer", token: e.target.value } })} />}
-                  {req.auth.type === "basic" && (
-                    <div className="flex gap-2"><Input placeholder="utilisateur" value={req.auth.username} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as { type: "basic"; username: string; password: string }), username: e.target.value } })} /><Input type="password" placeholder="mot de passe" value={req.auth.password} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as { type: "basic"; username: string; password: string }), password: e.target.value } })} /></div>
-                  )}
-                  {req.auth.type === "api_key" && (
-                    <div className="flex gap-2">
-                      <Input placeholder="nom" value={req.auth.name} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), name: e.target.value } })} />
-                      <Input type="password" placeholder="valeur" value={req.auth.value} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), value: e.target.value } })} />
-                      <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" checked={req.auth.in_query} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), in_query: e.target.checked } })} /> en query</label>
-                    </div>
-                  )}
-                  <p className="text-[11px] text-muted-foreground">Conseil : utilisez une variable (ex. <code>{"{{token}}"}</code>) ; sa valeur est stockée dans le Gestionnaire d'identifiants Windows.</p>
-                </div>
-              )}
-            </div>
-          </Card>
-          {err && <Card className="border-danger/30 bg-danger/5 p-3 text-danger">{err}</Card>}
-          {resp && (
-            <Card>
-              <div className="flex items-center gap-3 border-b px-4 py-2">
-                <Badge tone={resp.status < 300 ? "success" : resp.status < 400 ? "accent" : resp.status < 500 ? "warning" : "danger"}>{resp.status} {resp.status_text}</Badge>
-                <span className="text-[12px] text-muted-foreground">{resp.duration_ms} ms · {formatBytes(resp.size)}{resp.truncated ? " (tronqué à 5 Mo)" : ""}</span>
-                <span className="ml-auto" />
-                <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard.writeText(resp.body); toast.success("Corps copié"); }}>Copier</Button>
+                  }}
+                >
+                  <option value="none">Aucune</option>
+                  <option value="bearer">Bearer</option>
+                  <option value="basic">Basic</option>
+                  <option value="api_key">API Key</option>
+                </Select>
+                {req.auth.type === "bearer" && <Input className="mono" type="password" value={req.auth.token} onChange={(e) => setReq({ ...req, auth: { type: "bearer", token: e.target.value } })} />}
+                {req.auth.type === "basic" && (
+                  <div className="flex gap-2">
+                    <Input placeholder="utilisateur" value={req.auth.username} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as { type: "basic"; username: string; password: string }), username: e.target.value } })} />
+                    <Input type="password" placeholder="mot de passe" value={req.auth.password} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as { type: "basic"; username: string; password: string }), password: e.target.value } })} />
+                  </div>
+                )}
+                {req.auth.type === "api_key" && (
+                  <div className="flex gap-2">
+                    <Input placeholder="nom" value={req.auth.name} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), name: e.target.value } })} />
+                    <Input type="password" placeholder="valeur" value={req.auth.value} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), value: e.target.value } })} />
+                    <label className="flex items-center gap-1.5 whitespace-nowrap">
+                      <input type="checkbox" checked={req.auth.in_query} onChange={(e) => setReq({ ...req, auth: { ...(req.auth as Extract<ac.Auth, { type: "api_key" }>), in_query: e.target.checked } })} /> en query
+                    </label>
+                  </div>
+                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Conseil : utilisez une variable (ex. <code>{"{{token}}"}</code>) ; sa valeur est stockée dans le Gestionnaire d'identifiants Windows.
+                </p>
               </div>
-              <Tabs value={respTab} onChange={setRespTab} tabs={[{ id: "body", label: "Corps" }, { id: "headers", label: "En-têtes", count: resp.headers.length }]} />
-              <div className="p-3">
-                {respTab === "body" ? <Pre className="max-h-[50vh]">{prettyBody(resp) || "(vide)"}</Pre> : (
-                  <table className="table-base"><tbody>{resp.headers.map(([k, v], i) => <tr key={i}><td className="mono w-56 font-medium">{k}</td><td className="mono break-all">{ac.isSecretHeader(k) ? "***" : v}</td></tr>)}</tbody></table>
+            )}
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          {err && (
+            <div className="m-5 flex gap-2.5 rounded-lg border border-danger/25 bg-danger/[0.06] p-3 text-[12.5px] text-danger">
+              <XCircle className="mt-px size-4 shrink-0" /> {err}
+            </div>
+          )}
+          {resp && (
+            <>
+              <div className="flex items-center gap-3 border-b px-5 py-2">
+                <span className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Réponse</span>
+                <Badge tone={resp.status < 300 ? "success" : resp.status < 400 ? "accent" : resp.status < 500 ? "warning" : "danger"}>
+                  {resp.status} {resp.status_text}
+                </Badge>
+                <span className="text-[12px] tabular-nums text-muted-foreground">
+                  {resp.duration_ms} ms · {formatBytes(resp.size)}
+                  {resp.truncated ? " (tronqué à 5 Mo)" : ""}
+                </span>
+                <div className="ml-auto flex items-center gap-1">
+                  <div className="flex rounded-md border p-0.5" role="tablist">
+                    {(["body", "headers"] as const).map((t) => (
+                      <button key={t} role="tab" aria-selected={respTab === t} onClick={() => setRespTab(t)} className={cn("rounded px-2 py-0.5 text-[12px] transition-colors", respTab === t ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                        {t === "body" ? "Corps" : `En-têtes (${resp.headers.length})`}
+                      </button>
+                    ))}
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard.writeText(resp.body); toast.success("Corps copié"); }}>
+                    <Copy /> Copier
+                  </Button>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto p-4">
+                {respTab === "body" ? (
+                  <Pre className="min-h-full">{prettyBody(resp) || "(vide)"}</Pre>
+                ) : (
+                  <table className="table-base">
+                    <tbody>
+                      {resp.headers.map(([k, v], i) => (
+                        <tr key={i}>
+                          <td className="mono w-56 font-medium">{k}</td>
+                          <td className="mono break-all">{ac.isSecretHeader(k) ? "***" : v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 )}
               </div>
-            </Card>
+            </>
           )}
-          {!resp && !err && <Card><Empty icon={<Network />} title="Aucune réponse" description="Composez une requête puis « Envoyer » (Ctrl+Entrée). Variables : {{nom}}." /></Card>}
+          {!resp && !err && (
+            <div className="flex flex-1 items-center justify-center">
+              <Empty
+                icon={<Network />}
+                title="Aucune réponse"
+                description={
+                  <>
+                    Composez une requête puis « Envoyer » (<Kbd>Ctrl</Kbd> <Kbd>Entrée</Kbd>). Variables : <code>{"{{nom}}"}</code>. Les requêtes partent uniquement à votre demande ; les secrets restent dans le Gestionnaire d'identifiants Windows et sont masqués à l'export.
+                  </>
+                }
+              />
+            </div>
+          )}
         </div>
-      </div>
+      </section>
 
       <Dialog open={dialog === "curl-in"} onClose={() => setDialog(null)} title="Importer une commande cURL" footer={<Button onClick={() => { try { setReq(ac.fromCurl(text)); setDialog(null); setResp(null); } catch (e) { toast.error((e as Error).message); } }}>Importer</Button>}>
         <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="curl -X POST 'https://…' -H 'Content-Type: application/json' -d '{…}'" />
@@ -308,4 +445,25 @@ export function ApiClientPage() {
       </Dialog>
     </div>
   );
+}
+
+/** Couleur conventionnelle d'une méthode HTTP. */
+function methodColor(m: string) {
+  switch (m.toUpperCase()) {
+    case "GET":
+      return "text-success";
+    case "POST":
+      return "text-warning";
+    case "PUT":
+    case "PATCH":
+      return "text-info";
+    case "DELETE":
+      return "text-danger";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
+function MethodTag({ method }: { method: string }) {
+  return <span className={cn("w-11 shrink-0 font-mono text-[10px] font-bold", methodColor(method))}>{method.toUpperCase() === "DELETE" ? "DEL" : method.toUpperCase().slice(0, 5)}</span>;
 }

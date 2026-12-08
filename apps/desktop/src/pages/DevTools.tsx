@@ -3,7 +3,7 @@ import { Copy, Search, Wrench } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Input, Label, PageHeader, Pre, Select, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Input, Label, Pre, Select, Textarea } from "@/components/ui";
 import { call, errorMessage } from "@/lib/api";
 import * as dt from "@/lib/devtools";
 import { cn } from "@/lib/utils";
@@ -378,22 +378,73 @@ function SnippetsTool() {
   );
 }
 
+/** Regroupement des outils dans le panneau latéral. */
+const GROUPS: { title: string; tools: Tool[] }[] = [
+  { title: "Formats", tools: ["json", "yaml", "xml", "sql", "csv"] },
+  { title: "Encodage", tools: ["base64", "url", "jwt", "hash"] },
+  { title: "Générateurs", tools: ["uuid", "password", "lorem", "qr"] },
+  { title: "Texte et dates", tools: ["regex", "diff", "timestamp", "color"] },
+  { title: "Référence", tools: ["http", "cron", "chmod", "env"] },
+  { title: "Personnel", tools: ["snippets"] },
+];
+const labelOf = (id: Tool) => TOOLS.find(([t]) => t === id)?.[1] ?? id;
+
 export function DevToolsPage() {
   const [tool, setTool] = useState<Tool>("json");
   const [q, setQ] = useState("");
-  const list = TOOLS.filter(([, l]) => l.toLowerCase().includes(q.toLowerCase()));
+  const match = (id: Tool) => labelOf(id).toLowerCase().includes(q.toLowerCase());
   return (
-    <div>
-      <PageHeader title="Outils" icon={<Wrench />} description="Utilitaires 100 % hors ligne : aucune donnée n'est transmise à un service externe." />
-      <div className="grid grid-cols-[230px_1fr] gap-4 px-6 pb-8">
-        <Card className="h-fit p-2">
-          <div className="relative mb-2"><Search className="absolute left-2 top-2 size-4 text-muted-foreground" /><Input className="pl-7" placeholder="Filtrer" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          {list.map(([id, label]) => <button key={id} onClick={() => setTool(id)} className={cn("block w-full rounded-md px-2.5 py-1.5 text-left text-[13px]", tool === id ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}>{label}</button>)}
-        </Card>
-        <Card className="p-4">
-          <div className="mb-3 font-medium">{TOOLS.find(([id]) => id === tool)?.[1]}</div>
-          <ToolPanel key={tool} tool={tool} />
-        </Card>
+    <div className="flex h-[calc(100vh-3rem)]">
+      <aside className="flex w-[250px] shrink-0 flex-col border-r bg-sidebar/40">
+        <div className="flex items-center gap-3 px-4 pb-3 pt-4">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-card text-accent shadow-card">
+            <Wrench className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="font-display text-[15px] font-semibold tracking-tight">Outils</h1>
+            <div className="truncate text-[11.5px] text-muted-foreground" title="Utilitaires 100 % hors ligne : aucune donnée n'est transmise à un service externe.">
+              100 % hors ligne
+            </div>
+          </div>
+        </div>
+        <div className="px-3 pb-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input className="pl-8" placeholder="Filtrer" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+        </div>
+        <nav className="min-h-0 flex-1 overflow-auto px-2 pb-3" aria-label="Outils">
+          {GROUPS.map((g) => {
+            const items = g.tools.filter(match);
+            if (!items.length) return null;
+            return (
+              <div key={g.title} className="pb-2">
+                <div className="px-2.5 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">{g.title}</div>
+                {items.map((id) => (
+                  <button
+                    key={id}
+                    onClick={() => setTool(id)}
+                    className={cn("block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors", tool === id ? "bg-muted font-medium text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border))]" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}
+                  >
+                    {labelOf(id)}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+          {!GROUPS.some((g) => g.tools.some(match)) && <div className="px-2.5 py-4 text-[12px] text-muted-foreground">Aucun outil ne correspond.</div>}
+        </nav>
+      </aside>
+      <div className="app-glow min-w-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-5xl px-6 py-6">
+          <div className="mb-4 flex items-baseline gap-3">
+            <h2 className="text-[19px] font-semibold tracking-tight">{labelOf(tool)}</h2>
+            <span className="text-[12px] text-muted-foreground">{GROUPS.find((g) => g.tools.includes(tool))?.title}</span>
+          </div>
+          <Card className="p-5">
+            <ToolPanel key={tool} tool={tool} />
+          </Card>
+        </div>
       </div>
     </div>
   );

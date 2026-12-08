@@ -175,12 +175,92 @@ const handlers: Record<string, Handler> = {
     return [];
   },
   get_project: (a) => ({ config: configs.find((c) => c.project.slug === a.slug), toml: "" }),
+  git_action: async () => {
+    await wait(400);
+    return "ok";
+  },
+  db_connections: () => [
+    { connection: { name: "boutique", kind: "postgres", host: "127.0.0.1", port: 5432, database: "app", user: "app", read_only: false, environment: "docker", project: "boutique" }, local: true },
+    { connection: { name: "outils-sqlite", kind: "sqlite", host: "", port: 0, database: "", user: "", path: "C:\\dev\\outils-internes\\var\\data.db", read_only: false, environment: "local" }, local: true },
+    { connection: { name: "recette", kind: "mysql", host: "db-recette.exemple.test", port: 3306, database: "catalogue", user: "lecture", read_only: true, environment: "recette" }, local: false },
+  ],
+  db_suggestions: () => [{ name: "front-redis", kind: "mysql", host: "127.0.0.1", port: 3307, container: "vitrine-db-1" }],
+  db_action: async (a) => {
+    await wait(150);
+    switch (a.action) {
+      case "test":
+        return "PostgreSQL 16.4 (démo)";
+      case "databases":
+        return ["app", "app_test"];
+      case "tables":
+        return ["commande", "commande_ligne", "doctrine_migration_versions", "messenger_messages", "produit", "users"];
+      case "columns":
+        return [
+          { name: "id", data_type: "integer", nullable: false, key: "PRI" },
+          { name: "email", data_type: "varchar(180)", nullable: false, key: "UNI" },
+          { name: "nom", data_type: "varchar(120)", nullable: true, key: "" },
+          { name: "cree_le", data_type: "timestamp", nullable: false, key: "", default: "now()" },
+        ];
+      case "browse":
+      case "query":
+        return {
+          columns: ["id", "email", "nom", "cree_le"],
+          rows: [
+            [1, "alice@exemple.test", "Alice Démo", "2026-11-02 09:14:00"],
+            [2, "bruno@exemple.test", "Bruno Démo", "2026-11-05 17:40:12"],
+            [3, "chloe@exemple.test", null, "2026-11-21 08:03:55"],
+          ],
+          truncated: false,
+          duration_ms: 4,
+        };
+      case "history":
+        return [{ connection: "boutique", sql: "SELECT * FROM users LIMIT 10", at: ago(30), ms: 3 }];
+      case "backups":
+        return [{ file: "boutique-20261207-1830.sql", size: 48_213, modified: ago(60 * 14) }];
+      case "dump":
+        return "copie écrite (démo)";
+      default:
+        return null;
+    }
+  },
+  api_secret_get: () => null,
+  api_secret_set: () => null,
+  http_send: async () => {
+    await wait(350);
+    const body = JSON.stringify({ items: [{ id: 1, nom: "Produit démo", prix: 19.9 }], total: 1 });
+    return { status: 200, status_text: "OK", headers: [["content-type", "application/json"], ["x-debug-token", "a1b2c3"]], body, size: body.length, duration_ms: 87, truncated: false };
+  },
 };
 
 function gitOverview() {
   return configs.map((c, i) => ({
-      project: c.project.slug,
-      status: { is_repo: true, branch: i === 0 ? "feature/42-panier" : "main", upstream: "origin/main", default_branch: "main", ahead: i === 0 ? 2 : 0, behind: i === 1 ? 3 : 0, staged: 0, modified: i === 0 ? 4 : 0, untracked: i === 0 ? 1 : 0, conflicts: 0, stashes: 0, clean: i !== 0, files: [], last_commit: { hash: "3f2a9c1", author: "Démo", date: ago(90 + i * 300), subject: "Ajoute le récapitulatif du panier" } },
+    project: c.project.slug,
+    status: {
+      is_repo: true,
+      branch: i === 0 ? "feature/42-panier" : "main",
+      upstream: "origin/main",
+      default_branch: "main",
+      ahead: i === 0 ? 2 : 0,
+      behind: i === 1 ? 3 : 0,
+      staged: i === 0 ? 1 : 0,
+      modified: i === 0 ? 3 : 0,
+      untracked: i === 0 ? 1 : 0,
+      conflicts: 0,
+      stashes: i === 0 ? 1 : 0,
+      clean: i !== 0,
+      remote: { host: "gitlab.exemple.test", path: `equipe/${c.project.slug}` },
+      files:
+        i === 0
+          ? [
+              { path: "src/Controller/PanierController.php", code: "M." },
+              { path: "src/Entity/Panier.php", code: ".M" },
+              { path: "templates/panier/recap.html.twig", code: ".M" },
+              { path: "config/services.yaml", code: ".D" },
+              { path: "src/Service/RecapPanier.php", code: "??" },
+            ]
+          : [],
+      last_commit: { hash: "3f2a9c1", author: "Démo", date: ago(90 + i * 300), subject: i === 0 ? "Ajoute le récapitulatif du panier" : "Met à jour les dépendances" },
+    },
   }));
 }
 

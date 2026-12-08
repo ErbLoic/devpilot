@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, GitBranch, GitMerge, GitPullRequest, Play, RefreshCw, RotateCw, ScrollText, Ticket, XCircle } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Check, ChevronRight, ExternalLink, GitBranch, GitBranchPlus, GitCommitHorizontal, GitMerge, GitPullRequest, Minus, Play, Plus, RefreshCw, RotateCw, ScrollText, Ticket, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
@@ -9,24 +9,27 @@ import { CiView, RegistryView } from "./CiViews";
 import { GitGraph } from "./GitGraph";
 import { Kanban } from "./Kanban";
 import { GitHubActions, GitHubIssues, GitHubPullRequests } from "./GitHubViews";
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, Input, MoreMenu, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import type { RepoStatus } from "@/lib/types";
-import { relativeTime } from "@/lib/utils";
+import { cn, relativeTime } from "@/lib/utils";
 
 const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*[A-Za-z]", "g");
 
 type Tab = "repos" | "graph" | "changes" | "mrs" | "pipelines" | "issues" | "ci" | "registry" | "kanban";
 
 export function GitPage() {
-  const [tab, setTab] = useState<Tab>("repos");
   const { activeProject, setPage } = useApp();
+  // Avec un projet actif, on arrive directement sur ses modifications.
+  const [tab, setTab] = useState<Tab>(activeProject ? "changes" : "repos");
   const { data: accounts } = useQuery<{ url: string }[]>({ queryKey: ["gitlab-accounts"], queryFn: () => call("gitlab_accounts", { verify: false }) });
   const { data: ghAccounts } = useQuery<{ url: string }[]>({ queryKey: ["github-accounts"], queryFn: () => call("github_accounts", { verify: false }) });
   // Forge du projet actif (remote origin) : GitHub ou GitLab.
   const { data: forge } = useQuery<"github" | "gitlab" | null>({ queryKey: ["forge", activeProject], queryFn: () => call("project_forge", { slug: activeProject }), enabled: !!activeProject });
+  const { data: projects } = useProjects();
+  const current = projects?.find((p) => p.slug === activeProject);
   const hasGitlab = !!accounts?.length;
   const hasGithub = !!ghAccounts?.length;
   const github = forge === "github" || (!activeProject && hasGithub && !hasGitlab);
@@ -37,28 +40,39 @@ export function GitPage() {
       <PageHeader
         title={`Git & ${name}`}
         icon={<GitBranch />}
-        description={connected ? `Projet hébergé sur ${name} · compte configuré` : `${name} non configuré : les fonctions Git locales restent disponibles.`}
-        actions={!connected && <Button variant="secondary" onClick={() => setPage("settings")}>Configurer {name}</Button>}
+        description={
+          <span className="flex items-center gap-1.5">
+            {current ? <>Projet actif : <span className="font-medium text-foreground/90">{current.config.project.name}</span> · </> : null}
+            {connected ? `${name} connecté` : `${name} non configuré : les fonctions Git locales restent disponibles`}
+          </span>
+        }
+        actions={
+          !connected && (
+            <Button variant="secondary" onClick={() => setPage("settings")}>
+              Configurer {name}
+            </Button>
+          )
+        }
       />
       <Tabs
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "repos", label: "Tous les dépôts" },
+          { id: "changes", label: "Modifications" },
           { id: "graph", label: "Graphe" },
-          { id: "changes", label: "Projet actif" },
+          { id: "repos", label: "Tous les dépôts" },
           { id: "mrs", label: github ? "Pull Requests" : "Merge Requests" },
           { id: "pipelines", label: github ? "Actions" : "Pipelines" },
           { id: "issues", label: "Tickets" },
           { id: "kanban", label: "Kanban" },
-          { id: "ci", label: "CI" },
+          { id: "ci", label: "CI locale" },
           ...(!github ? [{ id: "registry" as const, label: "Registry" }] : []),
         ]}
       />
       <div className="p-6">
-        {tab === "repos" && <Repos />}
+        {tab === "repos" && <Repos onOpen={() => setTab("changes")} />}
         {tab === "graph" && (activeProject ? <GitGraph key={activeProject} slug={activeProject} /> : <NoProject />)}
-        {tab === "changes" && (activeProject ? <Changes slug={activeProject} /> : <NoProject />)}
+        {tab === "changes" && (activeProject ? <Changes key={activeProject} slug={activeProject} /> : <NoProject />)}
         {tab === "mrs" && (!connected ? <NoForge name={name} /> : github ? <GitHubPullRequests /> : <MergeRequests />)}
         {tab === "pipelines" && (!connected ? <NoForge name={name} /> : !activeProject ? <NoProject /> : github ? <GitHubActions slug={activeProject} /> : <Pipelines slug={activeProject} />)}
         {tab === "issues" && (!connected ? <NoForge name={name} /> : github ? <GitHubIssues /> : <Issues />)}
@@ -70,55 +84,161 @@ export function GitPage() {
   );
 }
 
-const NoProject = () => <Card><Empty title="Aucun projet actif" description="Sélectionnez un projet dans la barre supérieure." /></Card>;
+const NoProject = () => (
+  <Card>
+    <Empty icon={<GitBranch />} title="Aucun projet actif" description="Choisissez le projet actif en haut du menu de gauche, ou ouvrez un dépôt depuis « Tous les dépôts »." />
+  </Card>
+);
 function NoForge({ name }: { name: string }) {
   const setPage = useApp((s) => s.setPage);
-  return <Card><Empty icon={<GitMerge />} title={`${name} n'est pas configuré`} description="Ajoutez un compte et un token dans les paramètres. Le token est stocké dans le Gestionnaire d'identifiants Windows." action={<Button onClick={() => setPage("settings")}>Ajouter un compte</Button>} /></Card>;
+  return (
+    <Card>
+      <Empty icon={<GitMerge />} title={`${name} n'est pas configuré`} description="Ajoutez un compte et un token dans les paramètres. Le token est stocké dans le Gestionnaire d'identifiants Windows." action={<Button onClick={() => setPage("settings")}>Ajouter un compte</Button>} />
+    </Card>
+  );
 }
 
-function Repos() {
+function Repos({ onOpen }: { onOpen: () => void }) {
   const [fetching, setFetching] = useState(false);
   const qc = useQueryClient();
-  const { data, isLoading, error, refetch } = useQuery<{ project: string; status?: RepoStatus; error?: string; fetch_error?: string }[]>({ queryKey: ["git-overview"], queryFn: () => call("git_overview", { fetch: false }) });
+  const { setActiveProject } = useApp();
+  const { data: projects } = useProjects();
+  const { data, isLoading, error, refetch, isFetching } = useQuery<{ project: string; status?: RepoStatus; error?: string; fetch_error?: string }[]>({ queryKey: ["git-overview"], queryFn: () => call("git_overview", { fetch: false }) });
   if (error) return <ErrorBox error={error} />;
+  const open = (slug: string) => {
+    setActiveProject(slug);
+    call("set_setting", { key: "active_project", value: slug }).catch(() => {});
+    onOpen();
+  };
   return (
     <Card>
       <CardHeader
-        title="Dashboard multi-projets"
-        description="Aucun pull automatique n'est effectué."
+        title="Tous les dépôts"
+        icon={<GitBranch />}
+        description="État local de chaque projet. Aucun pull automatique n'est effectué."
         actions={
           <>
-            <Button size="sm" variant="secondary" loading={fetching} onClick={async () => { setFetching(true); try { qc.setQueryData(["git-overview"], await call("git_overview", { fetch: true })); toast.success("Fetch All terminé"); } catch (e) { toast.error(String((e as Error).message)); } setFetching(false); }}>
-              <RefreshCw /> Fetch All
+            <Button size="sm" variant="ghost" loading={isFetching && !fetching} onClick={() => refetch()}>
+              Rafraîchir
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => refetch()}>Rafraîchir</Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={fetching}
+              onClick={async () => {
+                setFetching(true);
+                try {
+                  qc.setQueryData(["git-overview"], await call("git_overview", { fetch: true }));
+                  toast.success("Fetch All terminé");
+                } catch (e) {
+                  toast.error(String((e as Error).message));
+                }
+                setFetching(false);
+              }}
+            >
+              {!fetching && <RefreshCw />} Fetch All
+            </Button>
           </>
         }
       />
       {isLoading && <SkeletonRows />}
-      <table className="table-base">
-        <thead><tr><th>Projet</th><th>Branche</th><th>↑ / ↓</th><th>Modifiés</th><th>Non suivis</th><th>Stash</th><th>Dernier commit</th><th>Remote</th></tr></thead>
-        <tbody>
-          {data?.map((r) => {
-            const s = r.status;
-            if (!s || !s.is_repo) return <tr key={r.project}><td className="font-medium">{r.project}</td><td colSpan={7} className="text-muted-foreground">{r.error ?? "pas un dépôt Git"}</td></tr>;
+      <ul className="divide-y">
+        {data?.map((r) => {
+          const s = r.status;
+          const p = projects?.find((x) => x.slug === r.project);
+          const label = p?.config.project.name ?? r.project;
+          if (!s || !s.is_repo)
             return (
-              <tr key={r.project}>
-                <td className="font-medium">{r.project}</td>
-                <td className="mono">{s.branch ?? "détachée"}{s.default_branch && s.branch !== s.default_branch && <span className="ml-1 text-[11px] text-muted-foreground">← {s.default_branch}</span>}</td>
-                <td className="tabular-nums">{s.ahead} / {s.behind > 0 ? <span className="text-warning">{s.behind}</span> : 0}</td>
-                <td>{s.conflicts ? <Badge tone="danger">{s.conflicts} conflit(s)</Badge> : s.modified + s.staged}</td>
-                <td>{s.untracked}</td>
-                <td>{s.stashes || ""}</td>
-                <td className="max-w-[280px] truncate" title={s.last_commit?.subject}>{s.last_commit?.subject}<div className="text-[11px] text-muted-foreground">{s.last_commit?.author} · {relativeTime(s.last_commit?.date)}</div></td>
-                <td className="text-[11px] text-muted-foreground">{s.remote ? `${s.remote.host}/${s.remote.path}` : ""}{r.fetch_error && <div className="text-danger">{r.fetch_error}</div>}</td>
-              </tr>
+              <li key={r.project} className="flex items-center gap-3 px-4 py-3 opacity-70">
+                <Avatar name={label} color={p?.config.project.color} />
+                <span className="font-medium">{label}</span>
+                <span className="text-[12px] text-muted-foreground">{r.error ?? "pas un dépôt Git"}</span>
+              </li>
             );
-          })}
-        </tbody>
-      </table>
+          const changes = s.modified + s.staged;
+          return (
+            <li key={r.project}>
+              <button className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40" onClick={() => open(r.project)} title="Ouvrir les modifications de ce projet">
+                <Avatar name={label} color={p?.config.project.color} />
+                <div className="w-44 min-w-0 shrink-0">
+                  <div className="truncate font-medium">{label}</div>
+                  <div className="truncate text-[11.5px] text-muted-foreground">{s.remote ? `${s.remote.host}/${s.remote.path}` : "pas de remote"}</div>
+                </div>
+                <div className="w-56 min-w-0 shrink-0">
+                  <BranchChip name={s.branch ?? "HEAD détachée"} />
+                  {s.default_branch && s.branch !== s.default_branch && <span className="ml-1.5 text-[11px] text-muted-foreground">← {s.default_branch}</span>}
+                </div>
+                <div className="flex w-56 shrink-0 flex-wrap items-center gap-1.5">
+                  <SyncBadges ahead={s.ahead} behind={s.behind} />
+                  {s.conflicts > 0 && <Badge tone="danger">{s.conflicts} conflit(s)</Badge>}
+                  {changes > 0 && <Badge tone="warning">{changes} modifié(s)</Badge>}
+                  {s.untracked > 0 && <Badge>{s.untracked} nouveau(x)</Badge>}
+                  {s.stashes > 0 && <Badge>{s.stashes} stash</Badge>}
+                  {s.clean && !s.ahead && !s.behind && <Badge tone="success">à jour</Badge>}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate" title={s.last_commit?.subject}>
+                    {s.last_commit?.subject}
+                  </div>
+                  <div className="truncate text-[11.5px] text-muted-foreground">
+                    {s.last_commit && <code className="mr-1.5 text-[11px]">{s.last_commit.hash.slice(0, 7)}</code>}
+                    {s.last_commit?.author} · {relativeTime(s.last_commit?.date)}
+                  </div>
+                  {r.fetch_error && <div className="truncate text-[11.5px] text-danger">{r.fetch_error}</div>}
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
+}
+
+function BranchChip({ name }: { name: string }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/50 px-1.5 py-0.5 font-mono text-[11.5px]">
+      <GitBranch className="size-3 shrink-0 text-accent" />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+function SyncBadges({ ahead, behind }: { ahead: number; behind: number }) {
+  if (!ahead && !behind) return null;
+  return (
+    <>
+      {ahead > 0 && (
+        <Badge tone="accent" className="tabular-nums">
+          <ArrowUp /> {ahead}
+        </Badge>
+      )}
+      {behind > 0 && (
+        <Badge tone="warning" className="tabular-nums">
+          <ArrowDown /> {behind}
+        </Badge>
+      )}
+    </>
+  );
+}
+
+/** Lettre et couleur d'un statut de fichier (porcelain : X = index, Y = copie de travail). */
+function fileStatus(letter: string): { label: string; tone: string; title: string } {
+  switch (letter) {
+    case "A":
+      return { label: "A", tone: "text-success bg-success/10", title: "ajouté" };
+    case "?":
+      return { label: "N", tone: "text-success bg-success/10", title: "nouveau, non suivi" };
+    case "D":
+      return { label: "D", tone: "text-danger bg-danger/10", title: "supprimé" };
+    case "R":
+      return { label: "R", tone: "text-info bg-info/10", title: "renommé" };
+    case "U":
+      return { label: "U", tone: "text-danger bg-danger/10", title: "en conflit" };
+    default:
+      return { label: letter, tone: "text-warning bg-warning/10", title: "modifié" };
+  }
 }
 
 function Changes({ slug }: { slug: string }) {
@@ -127,54 +247,159 @@ function Changes({ slug }: { slug: string }) {
   const [diff, setDiff] = useState<{ path: string; text: string } | null>(null);
   const [msg, setMsg] = useState("");
   const [branch, setBranch] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
   const act = async (action: string, arg: string | null = null, paths: string[] | null = null, success?: string) => {
+    setBusy(action);
     await runAction((y) => call("git_action", { slug, action, arg, paths, confirmed: y }), { success: success ?? `${action} terminé` });
+    setBusy(null);
     refetch();
     qc.invalidateQueries({ queryKey: ["git-overview"] });
   };
   if (!st) return <SkeletonRows />;
-  if (!st.is_repo) return <Card><Empty title="Ce projet n'est pas un dépôt Git" /></Card>;
-  const staged = st.files.filter((f) => f.code[0] !== "." && f.code !== "??");
-  return (
-    <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+  if (!st.is_repo)
+    return (
       <Card>
-        <CardHeader
-          title={<span className="mono">{st.branch ?? "HEAD détachée"}</span>}
-          description={`${st.upstream ?? "pas d'upstream"} · ↑${st.ahead} ↓${st.behind}`}
-          actions={
-            <>
-              <Button size="sm" variant="secondary" onClick={() => act("fetch")}>Fetch</Button>
-              <Button size="sm" variant="secondary" onClick={() => act("pull", null, null, "Pull (fast-forward) terminé")}>Pull</Button>
-              <Button size="sm" variant="secondary" onClick={() => act("push", st.upstream ? null : "set-upstream", null, "Push terminé")}>Push</Button>
-              <Button size="sm" variant="ghost" onClick={() => act("stash", null, null, "Modifications mises de côté")}>Stash</Button>
-            </>
-          }
-        />
-        {st.clean ? <Empty title="Working tree propre" /> : (
-          <ul className="divide-y">
-            {st.files.map((f) => (
-              <li key={f.path} className="flex items-center gap-2 px-4 py-1.5">
-                <code className="w-7 text-warning">{f.code}</code>
-                <button className="mono min-w-0 flex-1 truncate text-left hover:text-accent" onClick={async () => setDiff({ path: f.path, text: await call<string>("git_query", { slug, what: f.code[0] !== "." && f.code !== "??" ? "diff_staged" : "diff", arg: f.path }) })}>{f.path}</button>
-                {f.code === "??" || f.code[1] !== "." ? <Button size="sm" variant="ghost" onClick={() => act("stage", null, [f.path], "Ajouté")}>Stage</Button> : <Button size="sm" variant="ghost" onClick={() => act("unstage", null, [f.path], "Retiré")}>Unstage</Button>}
-              </li>
-            ))}
-          </ul>
+        <Empty icon={<GitBranch />} title="Ce projet n'est pas un dépôt Git" />
+      </Card>
+    );
+  const isStaged = (code: string) => code !== "??" && code[0] !== ".";
+  const isUnstaged = (code: string) => code === "??" || code[1] !== ".";
+  const staged = st.files.filter((f) => isStaged(f.code));
+  const unstaged = st.files.filter((f) => isUnstaged(f.code));
+  const showDiff = async (path: string, stagedSide: boolean) => setDiff({ path, text: await call<string>("git_query", { slug, what: stagedSide ? "diff_staged" : "diff", arg: path }) });
+
+  const FileRow = ({ f, side }: { f: RepoStatus["files"][number]; side: "staged" | "unstaged" }) => {
+    const letter = f.code === "??" ? "?" : side === "staged" ? f.code[0]! : f.code[1]!;
+    const s = fileStatus(letter);
+    const slash = f.path.lastIndexOf("/");
+    return (
+      <li className="group flex items-center gap-2.5 px-4 py-1.5 hover:bg-muted/40">
+        <span className={cn("flex size-5 shrink-0 items-center justify-center rounded font-mono text-[10.5px] font-semibold", s.tone)} title={s.title}>
+          {s.label}
+        </span>
+        <button className="flex min-w-0 flex-1 items-baseline gap-2 text-left" onClick={() => void showDiff(f.path, side === "staged")} title="Voir le diff">
+          <span className="truncate font-medium group-hover:text-accent">{f.path.slice(slash + 1)}</span>
+          {slash > 0 && <span className="truncate font-mono text-[11px] text-muted-foreground">{f.path.slice(0, slash)}</span>}
+        </button>
+        {side === "unstaged" ? (
+          <Button size="sm" variant="ghost" className="opacity-60 group-hover:opacity-100" onClick={() => act("stage", null, [f.path], "Ajouté")} title="Ajouter à l'index">
+            <Plus /> Stage
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" className="opacity-60 group-hover:opacity-100" onClick={() => act("unstage", null, [f.path], "Retiré")} title="Retirer de l'index">
+            <Minus /> Unstage
+          </Button>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[1fr_340px]">
+      <Card className="min-w-0">
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+          <BranchChip name={st.branch ?? "HEAD détachée"} />
+          <span className="text-[12px] text-muted-foreground">{st.upstream ? `suit ${st.upstream}` : "pas d'upstream"}</span>
+          <SyncBadges ahead={st.ahead} behind={st.behind} />
+          <div className="ml-auto flex items-center gap-1.5">
+            <Button size="sm" variant="secondary" loading={busy === "fetch"} onClick={() => act("fetch")}>
+              Fetch
+            </Button>
+            <Button size="sm" variant="secondary" loading={busy === "pull"} onClick={() => act("pull", null, null, "Pull (fast-forward) terminé")}>
+              {busy !== "pull" && <ArrowDown />} Pull
+            </Button>
+            <Button size="sm" variant="secondary" loading={busy === "push"} onClick={() => act("push", st.upstream ? null : "set-upstream", null, "Push terminé")}>
+              {busy !== "push" && <ArrowUp />} Push
+            </Button>
+            <MoreMenu items={[{ label: `Mettre de côté (stash)${st.stashes ? ` · ${st.stashes} existant(s)` : ""}`, icon: <Archive />, onClick: () => void act("stash", null, null, "Modifications mises de côté") }]} />
+          </div>
+        </div>
+        {st.clean ? (
+          <Empty icon={<Check />} title="Rien à committer" description="La copie de travail est propre." />
+        ) : (
+          <>
+            {!!staged.length && (
+              <>
+                <GroupTitle title="Indexé" count={staged.length} tone="success" />
+                <ul>
+                  {staged.map((f) => (
+                    <FileRow key={`s-${f.path}`} f={f} side="staged" />
+                  ))}
+                </ul>
+              </>
+            )}
+            {!!unstaged.length && (
+              <>
+                <GroupTitle
+                  title="Modifications"
+                  count={unstaged.length}
+                  action={
+                    <Button size="sm" variant="ghost" onClick={() => act("stage", null, unstaged.map((f) => f.path), "Tout ajouté")}>
+                      Tout ajouter
+                    </Button>
+                  }
+                />
+                <ul>
+                  {unstaged.map((f) => (
+                    <FileRow key={`u-${f.path}`} f={f} side="unstaged" />
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
         )}
       </Card>
-      <div className="space-y-4">
-        <Card className="p-3">
-          <div className="mb-2 font-medium">Commit</div>
-          <Textarea rows={4} placeholder="Message de commit" value={msg} onChange={(e) => setMsg(e.target.value)} className="font-sans text-[13px]" />
-          <div className="mt-2 flex gap-2">
-            <Button disabled={!msg.trim() || !staged.length} onClick={async () => { await act("commit", msg, null, "Commit créé"); setMsg(""); }}>Commit ({staged.length})</Button>
-            <Button variant="ghost" disabled={!msg.trim()} onClick={() => act("amend", msg, null, "Dernier commit modifié")}>Amend…</Button>
+      <div className="space-y-4 xl:sticky xl:top-4">
+        <Card className="p-4">
+          <div className="mb-2 flex items-center gap-2 font-semibold">
+            <GitCommitHorizontal className="size-4 text-muted-foreground" /> Commit
+          </div>
+          <Textarea
+            rows={4}
+            placeholder="Message de commit (Ctrl+Entrée pour valider)"
+            value={msg}
+            onChange={(e) => setMsg(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.ctrlKey && e.key === "Enter" && msg.trim() && staged.length) {
+                e.preventDefault();
+                void act("commit", msg, null, "Commit créé").then(() => setMsg(""));
+              }
+            }}
+            className="font-sans text-[13px]"
+          />
+          <div className="mt-2.5 flex items-center gap-2">
+            <Button className="flex-1" loading={busy === "commit"} disabled={!msg.trim() || !staged.length} onClick={async () => { await act("commit", msg, null, "Commit créé"); setMsg(""); }}>
+              Commit ({staged.length})
+            </Button>
+            <Button variant="ghost" disabled={!msg.trim()} onClick={() => act("amend", msg, null, "Dernier commit modifié")}>
+              Amend…
+            </Button>
+          </div>
+          {!staged.length && !st.clean && <p className="mt-2 text-[11.5px] text-muted-foreground">Ajoutez d'abord des fichiers à l'index (Stage).</p>}
+        </Card>
+        <Card className="p-4">
+          <div className="mb-2 flex items-center gap-2 font-semibold">
+            <GitBranchPlus className="size-4 text-muted-foreground" /> Nouvelle branche
+          </div>
+          <div className="flex gap-2">
+            <Input placeholder="feature/123-ma-fonctionnalite" value={branch} onChange={(e) => setBranch(e.target.value)} className="font-mono text-[12px]" />
+            <Button variant="secondary" disabled={!branch.trim()} onClick={() => act("create_branch", branch.trim(), null, "Branche créée")}>
+              Créer
+            </Button>
           </div>
         </Card>
-        <Card className="p-3">
-          <div className="mb-2 font-medium">Nouvelle branche</div>
-          <div className="flex gap-2"><Input placeholder="feature/123-ma-fonctionnalite" value={branch} onChange={(e) => setBranch(e.target.value)} /><Button disabled={!branch.trim()} onClick={() => act("create_branch", branch.trim(), null, "Branche créée")}>Créer</Button></div>
-        </Card>
+        {st.last_commit && (
+          <Card className="p-4">
+            <div className="mb-1 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Dernier commit</div>
+            <div className="truncate font-medium" title={st.last_commit.subject}>
+              {st.last_commit.subject}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">
+              <code className="mr-1.5 text-[11px]">{st.last_commit.hash.slice(0, 7)}</code>
+              {st.last_commit.author} · {relativeTime(st.last_commit.date)}
+            </div>
+          </Card>
+        )}
       </div>
       <Dialog open={!!diff} onClose={() => setDiff(null)} title={diff?.path ?? ""} wide>
         <SharedDiff patch={diff?.text ?? ""} />
@@ -183,7 +408,16 @@ function Changes({ slug }: { slug: string }) {
   );
 }
 
-
+function GroupTitle({ title, count, tone, action }: { title: string; count: number; tone?: "success"; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground [&:not(:first-child)]:border-t">
+      {tone === "success" && <span className="size-1.5 rounded-full bg-success" />}
+      {title}
+      <span className="rounded-full bg-muted px-1.5 text-[10.5px] tabular-nums">{count}</span>
+      {action && <span className="-my-1 ml-auto normal-case tracking-normal">{action}</span>}
+    </div>
+  );
+}
 interface MR { iid: number; project_id: number; title: string; state: string; draft: boolean; source_branch: string; target_branch: string; web_url: string; labels: string[]; has_conflicts: boolean; user_notes_count: number; updated_at: string; author?: { username: string }; head_pipeline?: { status: string } }
 
 function MergeRequests() {
