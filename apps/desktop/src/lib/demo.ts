@@ -63,6 +63,76 @@ const containers: Container[] = [
   { id: "a4", name: "redis-cache", image: "redis:7", state: "exited", status: "Exited (0) 3 days ago", ports: "", networks: "bridge", running_for: "3 days" },
 ];
 
+const dockerLists: Record<string, unknown[]> = {
+  containers,
+  stats: [
+    { id: "a1", name: "boutique-php-1", cpu_percent: 2.4, mem_usage: "142MiB / 7.6GiB" },
+    { id: "a2", name: "boutique-database-1", cpu_percent: 0.8, mem_usage: "61MiB / 7.6GiB" },
+    { id: "a3", name: "boutique-mailer-1", cpu_percent: 0.1, mem_usage: "18MiB / 7.6GiB" },
+  ],
+  images: [
+    { id: "3f1c2a9d8e7b", repository: "php", tag: "8.3-fpm", size: "512MB", created_since: "il y a 2 semaines", dangling: false },
+    { id: "9b8e7d6c5a41", repository: "postgres", tag: "16", size: "432MB", created_since: "il y a 1 mois", dangling: false },
+    { id: "77aa21c0be3f", repository: "axllent/mailpit", tag: "latest", size: "31MB", created_since: "il y a 3 semaines", dangling: false },
+    { id: "c0ffee123456", repository: "redis", tag: "7", size: "117MB", created_since: "il y a 2 mois", dangling: false },
+    { id: "d4e5f6a7b8c9", repository: "<none>", tag: "<none>", size: "498MB", created_since: "il y a 5 jours", dangling: true },
+  ],
+  volumes: [
+    { name: "boutique_database_data", driver: "local", compose_project: "boutique", in_use: true, may_contain_database: true },
+    { name: "boutique_mailpit", driver: "local", compose_project: "boutique", in_use: true, may_contain_database: false },
+    { name: "ancien_projet_db", driver: "local", in_use: false, may_contain_database: true },
+  ],
+  networks: [
+    { id: "1a2b3c4d5e6f", name: "bridge", driver: "bridge", scope: "local" },
+    { id: "2b3c4d5e6f7a", name: "host", driver: "host", scope: "local" },
+    { id: "3c4d5e6f7a8b", name: "boutique_default", driver: "bridge", scope: "local" },
+  ],
+  df: [
+    { kind: "Images", total: "5", active: "3", size: "1.59GB", reclaimable: "615MB (38%)" },
+    { kind: "Containers", total: "4", active: "3", size: "2.1MB", reclaimable: "0B (0%)" },
+    { kind: "Local Volumes", total: "3", active: "2", size: "880MB", reclaimable: "214MB (24%)" },
+    { kind: "Build Cache", total: "38", active: "0", size: "1.2GB", reclaimable: "1.2GB" },
+  ],
+};
+
+const symfonyInfo: Record<string, unknown> = {
+  commands: [
+    ["about", "Affiche des informations sur le projet"],
+    ["cache:clear", "Vide le cache"],
+    ["cache:warmup", "Préchauffe un cache vide"],
+    ["debug:autowiring", "Liste les classes et interfaces utilisables pour l'autowiring"],
+    ["debug:config", "Affiche la configuration courante d'une extension"],
+    ["debug:container", "Affiche les services du conteneur"],
+    ["debug:event-dispatcher", "Affiche les écouteurs configurés"],
+    ["debug:messenger", "Liste les messages traités"],
+    ["debug:router", "Affiche les routes courantes"],
+    ["doctrine:migrations:diff", "Génère une migration en comparant la base au mapping"],
+    ["doctrine:migrations:migrate", "Exécute les migrations"],
+    ["doctrine:migrations:status", "Affiche l'état des migrations"],
+    ["doctrine:schema:validate", "Valide les fichiers de mapping"],
+    ["lint:container", "Vérifie les arguments injectés dans les services"],
+    ["lint:twig", "Vérifie la syntaxe des templates Twig"],
+    ["lint:yaml", "Vérifie la syntaxe des fichiers YAML"],
+    ["make:controller", "Crée une classe de contrôleur"],
+    ["make:entity", "Crée ou met à jour une entité Doctrine"],
+    ["messenger:consume", "Consomme les messages"],
+    ["messenger:failed:show", "Affiche les messages en échec"],
+    ["messenger:stop-workers", "Arrête les workers après leur message courant"],
+  ].map(([name, description]) => ({ name, description })),
+  routes: [
+    { name: "accueil", path: "/", methods: ["GET"], controller: "App\\Controller\\AccueilController::index", requirements: [] },
+    { name: "catalogue_liste", path: "/catalogue", methods: ["GET"], controller: "App\\Controller\\CatalogueController::liste", requirements: [] },
+    { name: "catalogue_produit", path: "/catalogue/{slug}", methods: ["GET"], controller: "App\\Controller\\CatalogueController::produit", requirements: { slug: "[a-z0-9-]+" } },
+    { name: "panier_ajouter", path: "/panier/ajouter/{id}", methods: ["POST"], controller: "App\\Controller\\PanierController::ajouter", requirements: { id: "\\d+" } },
+    { name: "panier_vider", path: "/panier", methods: ["DELETE"], controller: "App\\Controller\\PanierController::vider", requirements: [] },
+    { name: "api_produits", path: "/api/produits", methods: ["GET", "POST"], controller: "App\\Controller\\Api\\ProduitController", requirements: [] },
+    { name: "api_produit_maj", path: "/api/produits/{id}", methods: ["PATCH"], controller: "App\\Controller\\Api\\ProduitController::maj", requirements: { id: "\\d+" } },
+    { name: "_profiler", path: "/_profiler/{token}", methods: ["ANY"], controller: "web_profiler.controller.profiler::panelAction", requirements: [] },
+  ],
+  migrations: " ---------------------- ------------------------------\n  Configuration\n ---------------------- ------------------------------\n  Storage               doctrine_migration_versions\n  Migrations namespace  DoctrineMigrations\n ---------------------- ------------------------------\n  Versions\n ---------------------- ------------------------------\n  Current               DoctrineMigrations\\Version20261201093000\n  Latest                DoctrineMigrations\\Version20261205141500\n  Executed              14\n  Available             15\n  New                   1\n ---------------------- ------------------------------",
+  php: { version: "8.3.14", binary: "/usr/local/bin/php (conteneur php)", extensions: ["Core", "ctype", "curl", "date", "dom", "intl", "json", "mbstring", "opcache", "pdo_pgsql", "redis", "sodium", "xml", "zip"], missing_extensions: ["apcu"], ini: "memory_limit = 512M\nmax_execution_time = 30\nupload_max_filesize = 20M\nopcache.enable = 1\ndate.timezone = Europe/Paris" },
+};
+
 function overview(): Overview {
   return {
     version: "0.1.1-demo",
@@ -160,7 +230,25 @@ const handlers: Record<string, Handler> = {
     { port: { protocol: "TCP", local_address: "127.0.0.1", port: 5173, state: "LISTEN", pid: 812, process: "node.exe", environment: "windows" }, projects: ["front-vitrine"] },
   ],
   docker_status: () => overview().docker,
-  docker_list: (a) => (a.kind === "containers" ? containers : []),
+  docker_list: (a) => dockerLists[a.kind as string] ?? [],
+  docker_logs: () => "2026-12-08T08:33:20Z boutique-mailer-1 | [smtpd] démarrage sur :1025\n2026-12-08T08:33:21Z boutique-mailer-1 | [http] interface web sur :8025\n2026-12-08T08:33:22Z boutique-mailer-1 | healthcheck : délai dépassé (5 s)",
+  docker_container_action: () => null,
+  symfony_info: (a) => symfonyInfo[a.what as string] ?? "",
+  symfony_console: async (a) => {
+    await wait(500);
+    const args = (a.args as string[]).join(" ");
+    return { code: 0, command: `bin/console ${args}`, duration_ms: 640, stderr: "", stdout: args.startsWith("cache") ? " // Clearing the cache for the dev environment with debug true\n\n [OK] Cache for the \"dev\" environment (debug=true) was successfully cleared." : `[OK] ${args} : terminé (sortie fictive du mode démo).` };
+  },
+  composer_run: async (a) => {
+    await wait(500);
+    return { code: 0, command: `composer ${a.sub}`, duration_ms: 1800, stderr: "", stdout: a.sub === "audit" ? "No security vulnerability advisories found." : `composer ${a.sub} : terminé (sortie fictive du mode démo).` };
+  },
+  quality: async (a) => {
+    await wait(900);
+    if (a.tests) return [{ tool: "phpunit", success: true, duration_ms: 12400, output: "OK (148 tests, 412 assertions)" }];
+    return ((a.tools as string[] | null) ?? ["phpstan", "php-cs-fixer"]).map((t) => (t === "phpstan" ? { tool: t, success: false, duration_ms: 31000, output: " ------ -----------------------------------------\n  Line   src/Panier/Calcul.php\n ------ -----------------------------------------\n  42     Method total() should return float but returns int|null.\n ------ -----------------------------------------\n\n [ERROR] Found 1 error" } : { tool: t, success: true, duration_ms: 3200, output: "Aucun fichier à corriger." }));
+  },
+  docker_inspect: (a) => ({ Id: a.id, Config: { Image: containers.find((c) => c.id === a.id)?.image }, State: { Status: "running" } }),
   app_info: () => ({ version: "0.1.1-demo", config_dir: "C:\\Users\\demo\\.devpilot", data_dir: "C:\\Users\\demo\\.devpilot\\data", portable: false }),
   detect_ides: () => [{ id: "vscode", name: "Visual Studio Code", path: "code" }, { id: "phpstorm", name: "PhpStorm", path: "phpstorm64.exe" }],
   desktop_settings: () => ({ autostart: false, shortcut: "Ctrl+Alt+D", default_shortcut: "Ctrl+Alt+D" }),

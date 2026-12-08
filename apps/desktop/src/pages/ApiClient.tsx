@@ -448,7 +448,7 @@ export function ApiClientPage() {
 }
 
 /** Couleur conventionnelle d'une méthode HTTP. */
-function methodColor(m: string) {
+export function methodColor(m: string) {
   switch (m.toUpperCase()) {
     case "GET":
       return "text-success";
