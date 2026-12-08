@@ -2,36 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Jetons de couleur (HSL). Thème sombre par défaut, clair disponible. */
+/*
+ * Jetons de couleur (HSL, sans `hsl()` pour permettre l'opacité Tailwind : bg-accent/15).
+ * Thème sombre « graphite » par défaut, thème clair disponible. L'accent est réglable dans les paramètres.
+ * Surfaces, du plus profond au plus haut : background < sidebar < card < elevated (menus, dialogues).
+ */
 :root {
   --accent: 239 84% 67%;
   --accent-foreground: 0 0% 100%;
-  --success: 142 64% 45%;
-  --warning: 38 92% 55%;
-  --danger: 0 72% 58%;
+  --success: 152 60% 45%;
+  --warning: 36 92% 54%;
+  --danger: 356 78% 60%;
+  --info: 205 90% 58%;
 }
 
 .dark {
-  --background: 240 6% 7%;
-  --sidebar: 240 6% 9%;
-  --card: 240 5% 10%;
-  --muted: 240 4% 15%;
-  --muted-foreground: 240 5% 62%;
-  --foreground: 240 5% 92%;
-  --border: 240 4% 17%;
-  --input: 240 4% 19%;
+  --background: 228 14% 6.5%;
+  --sidebar: 228 14% 8%;
+  --card: 228 12% 9.5%;
+  --elevated: 228 11% 12.5%;
+  --muted: 228 9% 15.5%;
+  --muted-foreground: 226 9% 61%;
+  --foreground: 225 20% 94%;
+  --border: 228 9% 16.5%;
+  --input: 228 9% 21%;
+  --shadow: 230 30% 2%;
   color-scheme: dark;
 }
 
 .light {
-  --background: 0 0% 99%;
-  --sidebar: 240 5% 96.5%;
+  --background: 225 22% 97%;
+  --sidebar: 225 20% 94.5%;
   --card: 0 0% 100%;
-  --muted: 240 5% 94%;
-  --muted-foreground: 240 4% 42%;
-  --foreground: 240 6% 10%;
-  --border: 240 6% 89%;
-  --input: 240 6% 86%;
+  --elevated: 0 0% 100%;
+  --muted: 225 16% 93%;
+  --muted-foreground: 226 9% 42%;
+  --foreground: 226 24% 11%;
+  --border: 225 14% 88%;
+  --input: 225 12% 82%;
+  --shadow: 226 30% 30%;
   color-scheme: light;
 }
 
@@ -48,6 +57,11 @@
     @apply bg-background text-foreground font-sans text-[13px] antialiased;
     font-feature-settings: "cv11", "ss01";
   }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
   ::selection {
     background: hsl(var(--accent) / 0.35);
   }
@@ -55,13 +69,24 @@
     width: 10px;
     height: 10px;
   }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
   ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted));
+    background: hsl(var(--muted-foreground) / 0.22);
     border-radius: 8px;
-    border: 2px solid hsl(var(--background));
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.4);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
   :focus-visible {
-    outline: 2px solid hsl(var(--accent));
+    outline: 2px solid hsl(var(--accent) / 0.8);
     outline-offset: 1px;
   }
   code,
@@ -79,12 +104,26 @@
     @apply w-full text-left;
   }
   .table-base th {
-    @apply sticky top-0 z-10 bg-card px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground;
+    @apply sticky top-0 z-10 border-b bg-card/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground backdrop-blur;
   }
   .table-base td {
-    @apply border-t px-3 py-1.5 align-middle;
+    @apply border-t border-border/70 px-3 py-2 align-middle;
+  }
+  .table-base tbody tr:first-child td {
+    @apply border-t-0;
   }
   .table-base tr:hover td {
     @apply bg-muted/40;
   }
+  /* Halo d'accent discret en haut de la zone de contenu. */
+  .app-glow {
+    background-image: radial-gradient(900px 320px at 30% -120px, hsl(var(--accent) / 0.09), transparent 70%);
+  }
+}
+
+/* Notifications (sonner) alignées sur le système de design. */
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
 }

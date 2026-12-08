@@ -1,7 +1,7 @@
 import { FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Input } from "@/components/ui";
-import { errorMessage, inTauri } from "@/lib/api";
+import { errorMessage, tauriRuntime } from "@/lib/api";
 
 /**
  * Champ de chemin avec bouton « Parcourir… » (sélecteur natif de Windows).
@@ -43,7 +43,7 @@ export function PathInput({
   return (
     <div className="flex gap-2">
       <Input className="flex-1" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} />
-      <Button type="button" variant="secondary" disabled={!inTauri} onClick={browse}>
+      <Button type="button" variant="secondary" disabled={!tauriRuntime} onClick={browse}>
         <FolderOpen /> Parcourir…
       </Button>
     </div>

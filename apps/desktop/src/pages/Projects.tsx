@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Copy, Download, FolderGit2, FolderOpen, Play, Plus, RotateCw, Search, Square, Stethoscope, Trash2, Wrench } from "lucide-react";
+import { Archive, Boxes, Code2, Container, Copy, Download, FlaskConical, FolderGit2, FolderOpen, Globe, Layers, Play, Plus, RotateCw, Search, Send, Square, SquareTerminal, Stethoscope, Trash2, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LifecycleView } from "@/components/Reports";
 import { useProjects } from "@/components/Topbar";
-import { Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, Input, Label, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, Input, Label, MoreMenu, Pre, Select, SkeletonRows, StatusBadge, Tabs } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { PathInput } from "@/components/PathInput";
@@ -20,6 +20,7 @@ export function ProjectsPage() {
   const [adding, setAdding] = useState(false);
   const list = useMemo(() => (data ?? []).filter((p) => `${p.config.project.name} ${p.slug} ${p.config.project.tags.join(" ")}`.toLowerCase().includes(filter.toLowerCase())), [data, filter]);
   const selected = data?.find((p) => p.slug === projectDetail) ?? null;
+  const running = data?.filter((p) => p.running).length ?? 0;
 
   useEffect(() => {
     if (!projectDetail && data?.[0]) openProject(data[0].slug);
@@ -27,39 +28,61 @@ export function ProjectsPage() {
 
   return (
     <div className="flex h-[calc(100vh-3rem)]">
-      <div className="flex w-72 shrink-0 flex-col border-r">
-        <div className="flex items-center gap-2 p-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-2 top-2 size-4 text-muted-foreground" />
-            <Input className="pl-7" placeholder="Filtrer…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="flex w-[280px] shrink-0 flex-col border-r bg-sidebar/40">
+        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+          <div>
+            <div className="font-display text-[15px] font-semibold tracking-tight">Projets</div>
+            <div className="text-[11.5px] text-muted-foreground">{data ? `${data.length} projet(s) · ${running} démarré(s)` : "…"}</div>
           </div>
-          <Button size="icon" onClick={() => setAdding(true)} aria-label="Ajouter un projet" title="Ajouter un projet">
+          <Button size="icon" className="h-8 w-8" onClick={() => setAdding(true)} aria-label="Ajouter un projet" title="Ajouter un projet">
             <Plus />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+        <div className="px-3 pb-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input className="pl-8" placeholder="Filtrer…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 space-y-px overflow-auto px-2 pb-2">
           {isLoading && <SkeletonRows />}
           {error && <ErrorBox error={error} onRetry={() => refetch()} />}
           {data && !data.length && (
-            <Empty icon={<FolderGit2 />} title="Aucun projet" description="Ajoutez un projet existant : DevPilot détecte Symfony, Docker Compose, Node.js…" action={<Button onClick={() => setAdding(true)}><Plus /> Ajouter un projet</Button>} />
+            <Empty
+              icon={<FolderGit2 />}
+              title="Aucun projet"
+              description="Ajoutez un projet existant : DevPilot détecte Symfony, Docker Compose, Node.js…"
+              action={
+                <Button onClick={() => setAdding(true)}>
+                  <Plus /> Ajouter un projet
+                </Button>
+              }
+            />
           )}
-          {list.map((p) => (
-            <button key={p.slug} onClick={() => openProject(p.slug)} className={cn("mb-0.5 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left", p.slug === projectDetail ? "bg-muted" : "hover:bg-muted/50")}>
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold text-white" style={{ background: p.config.project.color ?? "hsl(var(--accent))" }}>
-                {p.config.project.name.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{p.config.project.name}</div>
-                <div className="truncate text-[11px] text-muted-foreground">
-                  {p.config.project.environment === "wsl" ? `WSL · ${p.config.project.distribution ?? ""}` : "Windows"} · {p.config.project.tags.join(", ")}
+          {data && !!data.length && !list.length && <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">Aucun projet ne correspond.</div>}
+          {list.map((p) => {
+            const active = p.slug === projectDetail;
+            return (
+              <button
+                key={p.slug}
+                onClick={() => openProject(p.slug)}
+                className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors", active ? "bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))]" : "hover:bg-muted/50")}
+              >
+                <Avatar name={p.config.project.name} color={p.config.project.color} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{p.config.project.name}</div>
+                  <div className="truncate text-[11.5px] text-muted-foreground">
+                    {p.config.project.environment === "wsl" ? `WSL · ${p.config.project.distribution ?? ""}` : "Windows"}
+                    {p.config.project.tags.length ? ` · ${p.config.project.tags.join(", ")}` : ""}
+                  </div>
                 </div>
-              </div>
-              <Dot tone={p.running ? "success" : "neutral"} />
-            </button>
-          ))}
+                <Dot tone={p.running ? "success" : "neutral"} pulse={p.running} />
+              </button>
+            );
+          })}
         </div>
       </div>
-      <div className="min-w-0 flex-1 overflow-auto">{selected ? <ProjectDetail key={selected.slug} item={selected} /> : data?.length ? null : <div />}</div>
+      <div className="app-glow min-w-0 flex-1 overflow-auto">{selected ? <ProjectDetail key={selected.slug} item={selected} /> : data?.length ? null : <div />}</div>
       {adding && <AddProjectDialog onClose={() => setAdding(false)} />}
     </div>
   );
@@ -87,30 +110,103 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
     refresh();
   };
 
+  const open = (target: string) => runAction(() => call("open_project", { slug: item.slug, target }), target === "ide" ? { success: (n) => `${n} ouvert` } : undefined);
+
+  const components = [
+    { icon: <Container />, name: "Docker Compose", on: c.docker.enabled, detail: c.docker.enabled ? `${c.docker.compose_files.join(", ")}${c.docker.services.length ? ` · ${c.docker.services.join(", ")}` : " · tous les services"}` : "Non utilisé" },
+    { icon: <Boxes />, name: "Symfony", on: c.symfony.enabled, detail: c.symfony.enabled ? `${c.symfony.execution}${c.symfony.service ? ` (${c.symfony.service})` : ""}${c.symfony.use_symfony_server ? " · symfony server" : ""}` : "Non utilisé" },
+    { icon: <Send />, name: "Messenger", on: c.messenger.enabled, detail: c.messenger.enabled ? c.messenger.transports.join(", ") : "Non utilisé" },
+    { icon: <Layers />, name: "Front-end", on: c.frontend.enabled, detail: c.frontend.enabled ? `${c.frontend.package_manager}${c.frontend.script ? ` run ${c.frontend.script}` : ""} · ${c.frontend.execution}` : "Non utilisé" },
+  ];
+
   return (
-    <div>
-      <PageHeader
-        title={c.project.name}
-        description={
-          <span className="flex items-center gap-2">
-            <code>{c.project.path}</code>
-            <Badge tone={c.project.environment === "wsl" ? "accent" : "neutral"}>{c.project.environment === "wsl" ? `WSL · ${c.project.distribution ?? "défaut"}` : "Windows"}</Badge>
-            {item.running && <Badge tone="success">démarré</Badge>}
-            {item.archived && <Badge>archivé</Badge>}
-          </span>
-        }
-        actions={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => lifecycle("start", true)} title="Voir les étapes sans rien exécuter">Simuler</Button>
-            <Button loading={busy === "start"} onClick={() => lifecycle("start")}><Play /> Start</Button>
-            <Button variant="secondary" loading={busy === "stop"} onClick={() => lifecycle("stop")}><Square /> Stop</Button>
-            <Button variant="secondary" loading={busy === "restart"} onClick={() => lifecycle("restart")}><RotateCw /> Restart</Button>
-          </>
-        }
-      />
+    <div className="pb-10">
+      <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-6">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Avatar name={c.project.name} color={c.project.color} size="lg" />
+          <div className="min-w-0">
+            <h1 className="truncate text-[20px] font-semibold leading-tight tracking-tight">{c.project.name}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <Badge tone={item.running ? "success" : "neutral"}>
+                <Dot tone={item.running ? "success" : "neutral"} pulse={item.running} />
+                {item.running ? "démarré" : "arrêté"}
+              </Badge>
+              <Badge tone={c.project.environment === "wsl" ? "accent" : "neutral"}>{c.project.environment === "wsl" ? `WSL · ${c.project.distribution ?? "défaut"}` : "Windows"}</Badge>
+              {item.archived && <Badge tone="warning">archivé</Badge>}
+              <code className="truncate text-[11.5px] text-muted-foreground" title={c.project.path}>
+                {c.project.path}
+              </code>
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {item.running ? (
+            <>
+              <Button variant="secondary" loading={busy === "restart"} onClick={() => lifecycle("restart")}>
+                {busy !== "restart" && <RotateCw />} Restart
+              </Button>
+              <Button variant="secondary" loading={busy === "stop"} onClick={() => lifecycle("stop")}>
+                {busy !== "stop" && <Square />} Stop
+              </Button>
+            </>
+          ) : (
+            <Button loading={busy === "start"} onClick={() => lifecycle("start")}>
+              {busy !== "start" && <Play />} Start
+            </Button>
+          )}
+          <MoreMenu
+            variant="secondary"
+            items={[
+              { label: "Simuler le démarrage", icon: <FlaskConical />, onClick: () => void lifecycle("start", true) },
+              !item.running && { label: "Restart", icon: <RotateCw />, onClick: () => void lifecycle("restart") },
+              {
+                label: "Exporter (TOML)",
+                icon: <Download />,
+                onClick: async () => {
+                  const r = await call<{ toml: string }>("get_project", { slug: item.slug });
+                  await navigator.clipboard.writeText(r.toml);
+                  toast.success("Configuration TOML copiée");
+                },
+              },
+              {
+                label: "Dupliquer",
+                icon: <Copy />,
+                onClick: async () => {
+                  const name = window.prompt("Nom du nouveau projet", `${c.project.name} (copie)`);
+                  if (!name) return;
+                  const r = await runAction<ProjectConfig>(() => call("duplicate_project", { slug: item.slug, name }), { success: "Projet dupliqué" });
+                  refresh();
+                  if (r) openProject(r.project.slug);
+                },
+              },
+              { label: item.archived ? "Restaurer" : "Archiver", icon: <Archive />, onClick: () => void runAction(() => call("archive_project", { slug: item.slug, archived: !item.archived }), { success: item.archived ? "Projet restauré" : "Projet archivé" }).then(refresh) },
+              {
+                label: "Supprimer",
+                icon: <Trash2 />,
+                danger: true,
+                onClick: async () => {
+                  const ok = await confirmAction({ title: "Supprimer la configuration", message: `La configuration « ${c.project.name} » sera supprimée de DevPilot.\nLes fichiers du projet ne sont jamais touchés.`, danger: true });
+                  if (!ok) return;
+                  await runAction(() => call("remove_project", { slug: item.slug }), { success: "Configuration supprimée" });
+                  openProject(null);
+                  refresh();
+                },
+              },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 px-6 pb-4">
+        <QuickOpen icon={<Code2 />} label="Éditeur" onClick={() => void open("ide")} />
+        <QuickOpen icon={<SquareTerminal />} label="Terminal" onClick={() => void open("terminal")} />
+        <QuickOpen icon={<FolderOpen />} label="Explorateur" onClick={() => void open("folder")} />
+        {c.project.url && <QuickOpen icon={<Globe />} label={c.project.url.replace(/^https?:\/\//, "")} onClick={() => void runAction(() => call("open_url", { url: c.project.url }))} />}
+        <QuickOpen icon={<Stethoscope />} label="Diagnostiquer" onClick={() => setTab("doctor")} />
+      </div>
       <Tabs
         value={tab}
         onChange={setTab}
+        className="px-5"
         tabs={[
           { id: "overview", label: "Vue d'ensemble" },
           { id: "config", label: "Réglages" },
@@ -121,67 +217,47 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
       />
       <div className="p-6">
         {tab === "overview" && (
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              {components.map((k) => (
+                <div key={k.name} className={cn("rounded-xl border p-3.5 shadow-card", k.on ? "bg-card" : "bg-card/40")}>
+                  <div className="flex items-center gap-2">
+                    <span className={cn("flex size-7 items-center justify-center rounded-md [&_svg]:size-3.5", k.on ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground/60")}>{k.icon}</span>
+                    <span className={cn("font-medium", !k.on && "text-muted-foreground")}>{k.name}</span>
+                    {k.on && <span className="ml-auto size-1.5 rounded-full bg-success" title="Activé" />}
+                  </div>
+                  <div className="mt-2 truncate text-[12px] text-muted-foreground" title={k.detail}>
+                    {k.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
             <Card>
-              <CardHeader title="Composants" />
-              <dl className="grid grid-cols-[140px_1fr] gap-y-2 p-4 text-[13px]">
-                <dt className="text-muted-foreground">Type</dt><dd>{c.project.tags.join(", ") || "—"}</dd>
-                <dt className="text-muted-foreground">URL locale</dt><dd>{c.project.url ? <button className="text-accent hover:underline" onClick={() => runAction(() => call("open_url", { url: c.project.url }))}>{c.project.url}</button> : "—"}</dd>
-                <dt className="text-muted-foreground">Docker Compose</dt><dd>{c.docker.enabled ? `${c.docker.compose_files.join(", ")}${c.docker.services.length ? ` · ${c.docker.services.join(", ")}` : " · tous les services"}` : "non"}</dd>
-                <dt className="text-muted-foreground">Symfony</dt><dd>{c.symfony.enabled ? `${c.symfony.execution}${c.symfony.service ? ` (${c.symfony.service})` : ""}${c.symfony.use_symfony_server ? " · symfony server" : ""}` : "non"}</dd>
-                <dt className="text-muted-foreground">Messenger</dt><dd>{c.messenger.enabled ? c.messenger.transports.join(", ") : "non"}</dd>
-                <dt className="text-muted-foreground">Front-end</dt><dd>{c.frontend.enabled ? `${c.frontend.package_manager}${c.frontend.script ? ` run ${c.frontend.script}` : ""} · ${c.frontend.execution}` : "non"}</dd>
-                <dt className="text-muted-foreground">PHP / Node</dt><dd>{c.project.php_version ?? "—"} / {c.project.node_version ?? "—"}</dd>
-                <dt className="text-muted-foreground">Ports</dt><dd>{c.project.ports.join(", ") || "—"}</dd>
-                <dt className="text-muted-foreground">Qualité</dt><dd>{c.quality.tools.join(", ") || "—"}</dd>
-                <dt className="text-muted-foreground">Mis à jour</dt><dd>{relativeTime(item.updated_at)}</dd>
+              <CardHeader title="Détails" icon={<Wrench />} />
+              <dl className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-2.5 p-4 text-[13px] [&_dt]:text-muted-foreground">
+                <dt>Type</dt>
+                <dd className="flex flex-wrap gap-1">{c.project.tags.length ? c.project.tags.map((t) => <Badge key={t}>{t}</Badge>) : "—"}</dd>
+                <dt>URL locale</dt>
+                <dd>
+                  {c.project.url ? (
+                    <button className="text-accent hover:underline" onClick={() => runAction(() => call("open_url", { url: c.project.url }))}>
+                      {c.project.url}
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+                <dt>PHP / Node</dt>
+                <dd>
+                  {c.project.php_version ?? "—"} / {c.project.node_version ?? "—"}
+                </dd>
+                <dt>Ports</dt>
+                <dd className="font-mono text-[12px]">{c.project.ports.join(", ") || "—"}</dd>
+                <dt>Qualité</dt>
+                <dd>{c.quality.tools.join(", ") || "—"}</dd>
+                <dt>Mis à jour</dt>
+                <dd>{relativeTime(item.updated_at)}</dd>
               </dl>
-            </Card>
-            <Card>
-              <CardHeader title="Actions" />
-              <div className="grid grid-cols-2 gap-2 p-4">
-                <Button variant="secondary" onClick={() => runAction(() => call("open_project", { slug: item.slug, target: "ide" }), { success: (n) => `${n} ouvert` })}>Ouvrir dans l'IDE</Button>
-                <Button variant="secondary" onClick={() => runAction(() => call("open_project", { slug: item.slug, target: "terminal" }))}>Terminal</Button>
-                <Button variant="secondary" onClick={() => runAction(() => call("open_project", { slug: item.slug, target: "folder" }))}><FolderOpen /> Explorateur</Button>
-                <Button variant="secondary" onClick={() => setTab("doctor")}><Stethoscope /> Diagnostiquer</Button>
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    const r = await call<{ toml: string }>("get_project", { slug: item.slug });
-                    await navigator.clipboard.writeText(r.toml);
-                    toast.success("Configuration TOML copiée");
-                  }}
-                >
-                  <Download /> Exporter (TOML)
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    const name = window.prompt("Nom du nouveau projet", `${c.project.name} (copie)`);
-                    if (!name) return;
-                    const r = await runAction<ProjectConfig>(() => call("duplicate_project", { slug: item.slug, name }), { success: "Projet dupliqué" });
-                    refresh();
-                    if (r) openProject(r.project.slug);
-                  }}
-                >
-                  <Copy /> Dupliquer
-                </Button>
-                <Button variant="secondary" onClick={() => runAction(() => call("archive_project", { slug: item.slug, archived: !item.archived }), { success: item.archived ? "Projet restauré" : "Projet archivé" }).then(refresh)}>
-                  <Archive /> {item.archived ? "Restaurer" : "Archiver"}
-                </Button>
-                <Button
-                  variant="danger"
-                  onClick={async () => {
-                    const ok = await confirmAction({ title: "Supprimer la configuration", message: `La configuration « ${c.project.name} » sera supprimée de DevPilot.\nLes fichiers du projet ne sont jamais touchés.`, danger: true });
-                    if (!ok) return;
-                    await runAction(() => call("remove_project", { slug: item.slug }), { success: "Configuration supprimée" });
-                    openProject(null);
-                    refresh();
-                  }}
-                >
-                  <Trash2 /> Supprimer
-                </Button>
-              </div>
             </Card>
           </div>
         )}
@@ -206,6 +282,15 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
         )}
       </Dialog>
     </div>
+  );
+}
+
+function QuickOpen({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex max-w-[260px] items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-[12px] text-muted-foreground shadow-sm transition-colors hover:border-input hover:text-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
+      {icon}
+      <span className="truncate">{label}</span>
+    </button>
   );
 }
 

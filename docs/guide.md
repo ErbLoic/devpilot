@@ -13,6 +13,13 @@ DevPilot détecte Docker, PHP, Node.js et WSL, mais ne les installe jamais.
 - `DEVPILOT_HOME` force un dossier unique (tests, environnements isolés).
 - Sauvegarde : `devpilot backup`.
 
+## L'interface en bref
+- **Projet actif** : choisissez-le en haut du menu de gauche. La barre du haut affiche alors ses raccourcis (éditeur, terminal, site, Start/Stop) ; Git, Symfony et le terminal s'y rapportent.
+- **Vue d'ensemble** : le projet actif et votre journée en tête, puis l'état du poste (conteneurs, processeur, mémoire, disque), ce qui demande votre attention et les dernières commandes lancées.
+- **Fiche projet** : une seule action principale (Start, ou Restart/Stop s'il tourne) ; le reste (simulation, export TOML, duplication, archivage, suppression) est dans le menu « ⋯ ».
+- **Ctrl+K** ouvre la palette de commandes ; **Ctrl+1…9** change de page ; **Ctrl+,** ouvre les paramètres.
+- Le bouton en haut du menu le réduit aux icônes (préférence mémorisée) ; le soleil/la lune en bas bascule le thème clair/sombre.
+
 ## Windows et WSL
 Chaque projet choisit son environnement : `environment = "windows"` ou `"wsl"` avec `distribution = "Ubuntu"`. Les composants peuvent s'exécuter ailleurs : `symfony.execution`/`frontend.execution` = `project`, `windows`, `wsl` ou `docker`.
 

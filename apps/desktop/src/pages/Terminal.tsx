@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
 import { Button, Select } from "@/components/ui";
-import { call, errorMessage, inTauri } from "@/lib/api";
+import { call, errorMessage, inTauri, tauriRuntime } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import type { Container, WslStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -20,8 +20,8 @@ interface TabSpec { key: string; panes: PaneSpec[] }
 const theme = () => {
   const dark = document.documentElement.classList.contains("dark");
   return dark
-    ? { background: "#0f0f12", foreground: "#e4e4e7", cursor: "#a5b4fc", selectionBackground: "#6366f155" }
-    : { background: "#ffffff", foreground: "#18181b", cursor: "#4f46e5", selectionBackground: "#6366f133" };
+    ? { background: "#0e1015", foreground: "#e8eaf1", cursor: "#a5b4fc", selectionBackground: "#6366f155" }
+    : { background: "#ffffff", foreground: "#161a24", cursor: "#4f46e5", selectionBackground: "#6366f133" };
 };
 
 function decode(b64: string): Uint8Array {
@@ -151,7 +151,7 @@ export function TerminalPage({ visible }: { visible: boolean }) {
 
   // Ouvre un premier terminal à la première visite.
   useEffect(() => {
-    if (visible && inTauri && !tabs.length) newTab();
+    if (visible && tauriRuntime && !tabs.length) newTab();
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const running = containers?.filter((c) => c.state === "running") ?? [];

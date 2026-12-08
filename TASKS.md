@@ -74,7 +74,8 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ Graphe Git : clic sur un commit (checkout, rebase sur…, merge dans…, cherry-pick), glisser-déposer d'une branche, bandeau de conflit (continuer / annuler), Fetch/Pull/Push — 🟡 à valider dans la GUI
 - ✅ Démarrage étape par étape : arrêt au premier échec (`continue_on_error`), sortie et durée par étape, cause probable et corrections proposées (liste fermée), relance en ignorant une étape (GUI et `--skip`)
 - ✅ Interface allégée : « Ma journée », menu en français, vue d'ensemble, Docker, bouton Parcourir
-- ⏳ Harmonisation des autres pages (Projets, Git…)
+- ✅ Refonte visuelle (branche `ui/refonte`) : thème graphite clair/sombre, nouveaux composants communs, menu réductible avec sélecteur du projet actif, barre du haut contextuelle, vue d'ensemble « cockpit » (jauges, activité récente), fiche projet à action principale unique, palette Ctrl+K revue, mode démo navigateur (`?demo`) — 🟡 à valider dans la GUI Tauri et en E2E
+- ⏳ Harmonisation fine des autres pages (Git, Bases de données, Client API…) : elles héritent du nouveau style, sans refonte de leur structure
 - ⏳ Signature de code des installeurs (en attente de SignPath Foundation)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)

@@ -47,7 +47,19 @@ interface State {
   clearLogs: () => void;
   projectDetail: string | null;
   openProject: (slug: string | null) => void;
+  /** Barre latérale réduite aux icônes (préférence locale à l'interface). */
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
 }
+
+const SIDEBAR_KEY = "devpilot.sidebarCollapsed";
+const readCollapsed = () => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 export const useApp = create<State>((set, get) => ({
   page: "overview",
@@ -108,4 +120,14 @@ export const useApp = create<State>((set, get) => ({
   clearLogs: () => set({ logs: [] }),
   projectDetail: null,
   openProject: (slug) => set({ projectDetail: slug, page: "projects" }),
+  sidebarCollapsed: readCollapsed(),
+  toggleSidebar: () => {
+    const v = !get().sidebarCollapsed;
+    try {
+      localStorage.setItem(SIDEBAR_KEY, v ? "1" : "0");
+    } catch {
+      // Stockage indisponible : la préférence reste en mémoire.
+    }
+    set({ sidebarCollapsed: v });
+  },
 }));

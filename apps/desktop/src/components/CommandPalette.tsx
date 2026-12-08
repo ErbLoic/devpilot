@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
-import { Boxes, Code2, FileCog, FolderGit2, GitBranch, Globe, Navigation, Play, Square, Stethoscope, Sun, Workflow } from "lucide-react";
+import { Boxes, Code2, CornerDownLeft, FileCog, GitBranch, Globe, Navigation, Play, Search, Square, Stethoscope, Sun, Workflow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useProjects } from "./Topbar";
+import { Avatar, Kbd } from "@/components/ui";
 import { runAction } from "@/lib/actions";
 import { call } from "@/lib/api";
 import { useApp, type Page } from "@/lib/store";
@@ -51,16 +52,20 @@ export function CommandPalette() {
   const current = projects?.find((p) => p.slug === activeProject);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[12vh]" onMouseDown={close}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 pt-[12vh] backdrop-blur-[2px] animate-fade-in" onMouseDown={close}>
       <Command
         label="Palette de commandes"
-        className="w-full max-w-xl overflow-hidden rounded-lg border bg-card shadow-2xl"
+        className="w-full max-w-[640px] overflow-hidden rounded-xl border bg-elevated shadow-pop animate-zoom-in"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && close()}
       >
-        <Command.Input autoFocus value={search} onValueChange={setSearch} placeholder="Tapez une commande ou recherchez…" className="h-11 w-full border-b bg-transparent px-4 text-[14px] outline-none placeholder:text-muted-foreground" />
-        <Command.List className="max-h-[420px] overflow-auto p-1.5 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-muted-foreground">
-          <Command.Empty className="py-8 text-center text-muted-foreground">Aucun résultat.</Command.Empty>
+        <div className="flex items-center gap-2.5 border-b px-4">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <Command.Input autoFocus value={search} onValueChange={setSearch} placeholder="Tapez une commande ou recherchez…" className="h-12 w-full bg-transparent text-[14.5px] outline-none placeholder:text-muted-foreground" />
+          <Kbd>Échap</Kbd>
+        </div>
+        <Command.List className="max-h-[440px] overflow-auto p-1.5 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[10.5px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.08em] [&_[cmdk-group-heading]]:text-muted-foreground/70">
+          <Command.Empty className="py-10 text-center text-muted-foreground">Aucun résultat.</Command.Empty>
           {current && (
             <Command.Group heading={`Projet actif · ${current.config.project.name}`}>
               <Item icon={<Play />} onSelect={() => run(() => runAction(() => call("start_project", { slug: current.slug, dryRun: false, build: false, taskId: null }), { success: "Projet démarré" }))}>Démarrer le projet</Item>
@@ -81,7 +86,7 @@ export function CommandPalette() {
             {projects?.map((p) => (
               <Item
                 key={p.slug}
-                icon={<FolderGit2 />}
+                icon={<Avatar name={p.config.project.name} color={p.config.project.color} size="sm" />}
                 value={`projet ${p.config.project.name} ${p.slug}`}
                 onSelect={() =>
                   run(() => {
@@ -92,7 +97,7 @@ export function CommandPalette() {
                 }
               >
                 {p.config.project.name}
-                <span className="ml-auto text-[11px] text-muted-foreground">{p.running ? "démarré" : ""}</span>
+                {p.running && <span className="ml-auto flex items-center gap-1.5 text-[11px] text-success"><span className="size-1.5 rounded-full bg-success" />démarré</span>}
               </Item>
             ))}
           </Command.Group>
@@ -136,6 +141,11 @@ export function CommandPalette() {
             <Item icon={<Sun />} onSelect={() => run(() => setTheme(theme === "dark" ? "light" : "dark"))}>Basculer thème clair / sombre</Item>
           </Command.Group>
         </Command.List>
+        <div className="flex items-center gap-4 border-t bg-card/50 px-4 py-2 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5"><Kbd>↑</Kbd><Kbd>↓</Kbd> naviguer</span>
+          <span className="flex items-center gap-1.5"><Kbd><CornerDownLeft className="size-3" /></Kbd> valider</span>
+          <span className="ml-auto">DevPilot</span>
+        </div>
       </Command>
     </div>
   );
@@ -143,7 +153,7 @@ export function CommandPalette() {
 
 function Item({ children, icon, onSelect, value }: { children: React.ReactNode; icon: React.ReactNode; onSelect: () => void; value?: string }) {
   return (
-    <Command.Item value={value} onSelect={onSelect} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] data-[selected=true]:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground">
+    <Command.Item value={value} onSelect={onSelect} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors data-[selected=true]:bg-accent/15 data-[selected=true]:text-foreground [&_svg]:size-4 [&_svg]:text-muted-foreground data-[selected=true]:[&_svg]:text-accent">
       {icon}
       {children}
     </Command.Item>

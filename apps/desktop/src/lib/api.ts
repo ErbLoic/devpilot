@@ -17,10 +17,25 @@ export class ApiError extends Error {
   }
 }
 
-export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+/** Vrai quand l'interface tourne dans l'application de bureau (runtime Tauri présent). */
+export const tauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/**
+ * Mode démo : uniquement en développement (`npm run dev`), dans un navigateur, avec `?demo` dans l'URL.
+ * Les appels sont servis par des données fictives (`lib/demo.ts`) pour travailler l'interface sans le moteur.
+ * La condition `import.meta.env.DEV` est fausse au build : ce code n'est pas embarqué en production.
+ */
+export const demoMode = !tauriRuntime && import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).has("demo");
+
+/** Les données sont disponibles (application de bureau ou mode démo). */
+export const inTauri = tauriRuntime || demoMode;
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!inTauri) {
+  if (import.meta.env.DEV && demoMode) {
+    const { demoCall } = await import("./demo");
+    return demoCall<T>(cmd, args);
+  }
+  if (!tauriRuntime) {
     throw new ApiError({ message: "DevPilot doit être lancé via l'application de bureau (Tauri).", exit_code: 1 });
   }
   try {

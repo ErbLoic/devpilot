@@ -66,9 +66,12 @@ Règles :
 
 - `lib/api.ts` : `call<T>(commande, args)` = `invoke` Tauri. Les erreurs arrivent en `ApiError` ; `needsConfirmation` signale une action à confirmer.
 - `lib/actions.tsx` : `runAction(fn)` exécute, demande la confirmation si le moteur l'exige puis relance avec `confirmed = true`, et affiche un toast. **Toujours passer par lui pour une action.**
-- `lib/store.ts` (zustand) : page courante, projet actif. Données serveur via react-query (`queryKey` par domaine : `["projects"]`, `["overview"]`, `["graph", slug, …]`).
-- Composants communs (`components/ui`) : `Button`, `Card`/`CardHeader`, `Dialog`, `PageHeader`, `Tabs`, `Empty`, `ErrorBox`, `Badge`, `MoreMenu` (« ⋯ »). Autres composants : `PathInput` (bouton Parcourir, plugin `dialog`), `ProjectForm` (réglages d'un projet sans TOML), `Reports` (`LifecycleView` façon CI, `WorkflowView`).
-- Hors Tauri (navigateur seul), `inTauri` est faux et l'application n'affiche presque rien : on ne peut vérifier le rendu que dans `npx tauri dev`.
+- `lib/store.ts` (zustand) : page courante, projet actif, menu réduit (`sidebarCollapsed`, mémorisé dans `localStorage`). Données serveur via react-query (`queryKey` par domaine : `["projects"]`, `["overview"]`, `["graph", slug, …]`).
+- Coquille : `Sidebar` (logo, **sélecteur du projet actif**, navigation, état Docker/WSL, thème, paramètres ; réductible aux icônes), `Topbar` (recherche Ctrl+K, raccourcis et Start/Stop du projet actif, notifications en panneau déroulant), `CommandPalette`.
+- Système de design : jetons HSL dans `index.css` (surfaces `background` < `sidebar` < `card` < `elevated`, états `success`/`warning`/`danger`/`info`, accent réglable) et ombres/animations dans `tailwind.config.js`. Ne pas coder de couleur en dur : utiliser ces jetons.
+- Composants communs (`components/ui`) : `Button` (variantes `default`, `secondary`, `ghost`, `outline`, `subtle`, `danger`), `Card`/`CardHeader`, `Dialog`, `PageHeader`, `Tabs`, `Empty`, `ErrorBox`, `Badge`/`StatusBadge`/`Dot`, `MoreMenu` (« ⋯ »), `Popover`/`MenuItem`/`useDismiss` (éléments flottants), `Avatar` (pastille de projet), `Meter` (jauge), `Kbd`. Autres composants : `PathInput` (bouton Parcourir, plugin `dialog`), `ProjectForm` (réglages d'un projet sans TOML), `Reports` (`LifecycleView` façon CI, `WorkflowView`).
+- `tauriRuntime` : vrai seulement dans l'application de bureau (à utiliser pour `listen`, le terminal, le plugin `dialog`). `inTauri` : des données sont disponibles (bureau **ou** mode démo).
+- **Mode démo** (travail sur l'interface sans le moteur) : `npm run dev` puis `http://localhost:1420/?demo`. `call()` est alors servi par `lib/demo.ts` (données fictives, commandes non simulées → `ApiError` explicite). Actif uniquement si `import.meta.env.DEV` : absent du build de production. Ajouter une commande dans `handlers` pour qu'une page s'affiche en démo.
 
 ## 7. Recettes
 

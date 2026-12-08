@@ -6,7 +6,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { ConfirmHost } from "./lib/actions";
-import { call, errorMessage, inTauri } from "./lib/api";
+import { call, errorMessage, inTauri, tauriRuntime } from "./lib/api";
 import { useApp, type Page } from "./lib/store";
 import type { DevEvent } from "./lib/types";
 import { ApiClientPage } from "./pages/ApiClient";
@@ -55,7 +55,7 @@ function useEngineEvents() {
   const setPage = useApp((s) => s.setPage);
   const qc = useQueryClient();
   useEffect(() => {
-    if (!inTauri) return;
+    if (!tauriRuntime) return;
     const un1 = listen<DevEvent>("devpilot://event", (e) => pushEvent(e.payload));
     const un2 = listen<string>("devpilot://tray", async (e) => {
       const start = e.payload === "workday_start";
@@ -114,12 +114,12 @@ export default function App() {
   useQuery({ queryKey: ["overview"], queryFn: () => call("overview"), enabled: inTauri, refetchInterval: 30_000 });
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden bg-background">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         <TerminalPage visible={page === "terminal"} />
-        <main className={page === "terminal" ? "hidden" : "min-h-0 flex-1 overflow-auto"} key={page}>
+        <main className={page === "terminal" ? "hidden" : "app-glow min-h-0 flex-1 overflow-auto"} key={page}>
           <div className="animate-fade-in">
             {page === "overview" && <OverviewPage />}
             {page === "projects" && <ProjectsPage />}
@@ -138,7 +138,7 @@ export default function App() {
       </div>
       <CommandPalette />
       <ConfirmHost />
-      <Toaster theme={theme === "light" ? "light" : "dark"} position="bottom-right" richColors closeButton />
+      <Toaster theme={theme === "light" ? "light" : "dark"} position="bottom-right" richColors closeButton offset={16} gap={8} />
     </div>
   );
 }
