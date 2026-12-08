@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Pencil, Play, Square, Sun, Workflow } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FlaskConical, ListChecks, Moon, Pencil, Play, Sun, Sunrise, Workflow } from "lucide-react";
+import { useProjects } from "@/components/Topbar";
 import { useState } from "react";
 import { toast } from "sonner";
 import { WorkflowView } from "@/components/Reports";
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Select, SkeletonRows, Textarea } from "@/components/ui";
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, PageHeader, Select, SkeletonRows, Switch, Textarea } from "@/components/ui";
 import { runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import type { WorkflowReport } from "@/lib/types";
@@ -43,6 +44,7 @@ function Workday({ onReport }: { onReport: (title: string, r: WorkflowReport) =>
   const { data: session, refetch } = useQuery<{ profile: string; started_at: string; projects: string[] } | null>({ queryKey: ["workday-status"], queryFn: () => call("workday_status") });
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const { data: projects } = useProjects();
   const profile = profiles?.find((p) => p.name === (name ?? session?.profile ?? profiles[0]?.name));
 
   const run = async (kind: "start" | "stop", dryRun: boolean) => {
@@ -69,69 +71,103 @@ function Workday({ onReport }: { onReport: (title: string, r: WorkflowReport) =>
   if (error) return <Card><ErrorBox error={error} /></Card>;
   if (!profiles) return <Card><SkeletonRows rows={4} /></Card>;
   const running = !!session;
+  const included = profile?.projects.length ? profile.projects : (projects ?? []).map((p) => p.slug);
+  const order = STEPS.filter((s) => profile?.[s.key]);
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center gap-4 p-5">
-        <div className={cn("flex size-11 items-center justify-center rounded-full", running ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
-          <Sun className="size-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold">{running ? "Journée en cours" : "Journée pas encore démarrée"}</div>
-          <div className="text-[12px] text-muted-foreground">
-            {running ? `Démarrée ${relativeTime(session.started_at)} · ${session.projects.length} projet(s)` : "Un clic lance les étapes cochées ci-dessous."}
+    <>
+      <Card className={cn("relative overflow-hidden", running && "border-warning/30")}>
+        {running && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_220px_at_0%_0%,hsl(var(--warning)/0.12),transparent_70%)]" />}
+        <div className="relative flex flex-wrap items-center gap-4 p-6">
+          <div className={cn("flex size-14 items-center justify-center rounded-2xl", running ? "bg-warning/15 text-warning shadow-[0_0_30px_-6px_hsl(var(--warning)/0.6)]" : "bg-muted text-muted-foreground")}>
+            {running ? <Sun className="size-7" /> : <Sunrise className="size-7" />}
           </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-[22px] font-semibold tracking-tight">{running ? "Journée en cours" : "Journée pas encore démarrée"}</div>
+            <div className="text-[12.5px] text-muted-foreground">
+              {running ? `Démarrée ${relativeTime(session.started_at)} · profil « ${session.profile} » · ${session.projects.length} projet(s)` : `${order.length} étape(s) prête(s) à être lancée(s) en un clic.`}
+            </div>
+          </div>
+          {running ? (
+            <Button size="lg" variant="secondary" loading={busy === "stop"} onClick={() => run("stop", false)}>
+              {busy !== "stop" && <Moon />} Terminer la journée
+            </Button>
+          ) : (
+            <Button size="lg" loading={busy === "start"} onClick={() => run("start", false)}>
+              {busy !== "start" && <Play />} Démarrer la journée
+            </Button>
+          )}
         </div>
-        {running ? (
-          <Button size="lg" variant="secondary" loading={busy === "stop"} onClick={() => run("stop", false)}><Square /> Terminer la journée</Button>
-        ) : (
-          <Button size="lg" loading={busy === "start"} onClick={() => run("start", false)}><Play /> Démarrer la journée</Button>
+        {!!included.length && (
+          <div className="relative flex flex-wrap items-center gap-2 border-t px-6 py-3">
+            <span className="mr-1 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Projets</span>
+            {included.map((slug) => {
+              const p = projects?.find((x) => x.slug === slug);
+              return (
+                <span key={slug} className="flex items-center gap-1.5 rounded-full border bg-card/70 py-0.5 pl-0.5 pr-2.5 text-[12px]">
+                  <Avatar name={p?.config.project.name ?? slug} color={p?.config.project.color} size="sm" className="rounded-full" />
+                  {p?.config.project.name ?? slug}
+                  {p?.running && <Dot tone="success" />}
+                </span>
+              );
+            })}
+            {!profile?.projects.length && <span className="text-[11.5px] text-muted-foreground">(projets marqués « inclus dans la journée »)</span>}
+          </div>
         )}
-      </div>
+      </Card>
 
       {profile && (
-        <div className="border-t px-5 py-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-muted-foreground">Au démarrage, DevPilot va :</span>
-            {profiles.length > 1 && (
-              <Select className="h-8 w-44" value={profile.name} onChange={(e) => setName(e.target.value)} aria-label="Profil">
-                {profiles.map((p) => <option key={p.name}>{p.name}</option>)}
-              </Select>
-            )}
-          </div>
-          <ul className="grid gap-1 sm:grid-cols-2">
-            {STEPS.map((s) => (
-              <li key={s.key}>
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/50">
-                  <input type="checkbox" className="mt-0.5" checked={!!profile[s.key]} onChange={(e) => save({ ...profile, [s.key]: e.target.checked })} />
-                  <span>
-                    <span className="block text-[13px]">{s.label}</span>
-                    <span className="block text-[11px] text-muted-foreground">{s.hint}</span>
+        <Card>
+          <CardHeader
+            title="Au démarrage"
+            icon={<ListChecks />}
+            description="Les étapes activées s'exécutent dans cet ordre."
+            actions={
+              <>
+                {profiles.length > 1 && (
+                  <Select className="h-7 w-40" value={profile.name} onChange={(e) => setName(e.target.value)} aria-label="Profil">
+                    {profiles.map((p) => (
+                      <option key={p.name}>{p.name}</option>
+                    ))}
+                  </Select>
+                )}
+                <Button size="sm" variant="ghost" loading={!!busy?.endsWith("-sim")} disabled={!!busy && !busy.endsWith("-sim")} onClick={() => run(running ? "stop" : "start", true)} title="Voir ce qui sera fait, sans rien lancer">
+                  {!busy?.endsWith("-sim") && <FlaskConical />} Simuler
+                </Button>
+              </>
+            }
+          />
+          <ol className="px-5 py-3">
+            {STEPS.map((s, i) => {
+              const on = !!profile[s.key];
+              const n = on ? order.indexOf(s) + 1 : null;
+              return (
+                <li key={s.key} className="relative flex items-center gap-3.5 py-2">
+                  {i < STEPS.length - 1 && <span className="absolute left-[13px] top-9 h-[calc(100%-20px)] w-px bg-border" aria-hidden />}
+                  <span className={cn("relative z-10 flex size-[27px] shrink-0 items-center justify-center rounded-full border text-[11.5px] font-semibold tabular-nums", on ? "border-accent/40 bg-accent/15 text-accent" : "bg-card text-muted-foreground/50")}>{n ?? "–"}</span>
+                  <span className={cn("min-w-0 flex-1", !on && "opacity-60")}>
+                    <span className="block font-medium">{s.label}</span>
+                    <span className="block text-[11.5px] text-muted-foreground">{s.hint}</span>
                   </span>
-                </label>
-              </li>
-            ))}
-            <li className="sm:col-span-2">
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/50">
-                <input type="checkbox" className="mt-0.5" checked={profile.stop_docker_services} onChange={(e) => save({ ...profile, stop_docker_services: e.target.checked })} />
-                <span>
-                  <span className="block text-[13px]">Le soir, arrêter les conteneurs des projets</span>
-                  <span className="block text-[11px] text-muted-foreground">libère la mémoire ; les données sont conservées</span>
-                </span>
-              </label>
-            </li>
-          </ul>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-            <span>
-              Projets : {profile.projects.length ? profile.projects.join(", ") : "ceux marqués « inclus dans la journée »"}. Jamais de git pull, de mise à jour ni de migration automatique.
+                  <Switch checked={on} label={s.label} onChange={(v) => save({ ...profile, [s.key]: v })} />
+                </li>
+              );
+            })}
+          </ol>
+          <div className="flex items-center gap-3.5 border-t px-5 py-3.5">
+            <span className="flex size-[27px] shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground">
+              <Moon className="size-3.5" />
             </span>
-            <button className="underline-offset-2 hover:text-foreground hover:underline" disabled={!!busy} onClick={() => run(running ? "stop" : "start", true)}>
-              {busy?.endsWith("-sim") ? "Simulation…" : "Voir ce qui sera fait, sans rien lancer"}
-            </button>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">Le soir, arrêter les conteneurs des projets</span>
+              <span className="block text-[11.5px] text-muted-foreground">libère la mémoire ; les données sont conservées</span>
+            </span>
+            <Switch checked={profile.stop_docker_services} label="Le soir, arrêter les conteneurs des projets" onChange={(v) => save({ ...profile, stop_docker_services: v })} />
           </div>
-        </div>
+          <p className="border-t bg-card/40 px-5 py-2.5 text-[11.5px] text-muted-foreground">Jamais de git pull, de mise à jour ni de migration automatique.</p>
+        </Card>
       )}
-    </Card>
+    </>
   );
 }
 

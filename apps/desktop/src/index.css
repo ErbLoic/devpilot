@@ -89,6 +89,13 @@
     outline: 2px solid hsl(var(--accent) / 0.8);
     outline-offset: 1px;
   }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: hsl(var(--accent));
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+  }
   code,
   pre,
   .mono {

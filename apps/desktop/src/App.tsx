@@ -6,7 +6,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { ConfirmHost } from "./lib/actions";
-import { call, errorMessage, inTauri, tauriRuntime } from "./lib/api";
+import { call, demoMode, errorMessage, inTauri, tauriRuntime } from "./lib/api";
 import { useApp, type Page } from "./lib/store";
 import type { DevEvent } from "./lib/types";
 import { ApiClientPage } from "./pages/ApiClient";
@@ -54,6 +54,10 @@ function useEngineEvents() {
   const pushEvent = useApp((s) => s.pushEvent);
   const setPage = useApp((s) => s.setPage);
   const qc = useQueryClient();
+  // Mode démo (développement uniquement) : quelques lignes de journal fictives.
+  useEffect(() => {
+    if (import.meta.env.DEV && demoMode) void import("./lib/demo").then((m) => m.demoEvents().forEach(pushEvent));
+  }, [pushEvent]);
   useEffect(() => {
     if (!tauriRuntime) return;
     const un1 = listen<DevEvent>("devpilot://event", (e) => pushEvent(e.payload));

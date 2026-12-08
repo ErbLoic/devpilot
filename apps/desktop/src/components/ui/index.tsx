@@ -368,3 +368,68 @@ export function MoreMenu({ items, label = "Plus d'actions", variant = "ghost" }:
     </div>
   );
 }
+
+/** Interrupteur on/off (case à cocher accessible, rôle « switch »). */
+export function Switch({ checked, onChange, disabled, label, className }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        checked ? "border-accent bg-accent" : "border-input bg-muted",
+        className,
+      )}
+    >
+      <span className={cn("inline-block size-3.5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[14px]" : "translate-x-[1px]")} />
+    </button>
+  );
+}
+
+/** Choix exclusif compact (filtres, vues). */
+export function Segmented<T extends string>({ value, onChange, options, className }: { value: T; onChange: (v: T) => void; options: { id: T; label: React.ReactNode }[]; className?: string }) {
+  return (
+    <div className={cn("inline-flex rounded-lg border bg-card/60 p-0.5 shadow-sm", className)} role="radiogroup">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn("whitespace-nowrap rounded-md px-2.5 py-1 text-[12px] transition-colors", value === o.id ? "bg-muted font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Mini-courbe (valeurs 0–100), sans axes : tendance récente d'une mesure. */
+export function Sparkline({ values, className, tone = "accent" }: { values: number[]; className?: string; tone?: "accent" | "success" | "warning" | "danger" }) {
+  const id = React.useId();
+  const w = 120;
+  const h = 32;
+  const color = `hsl(var(--${tone}))`;
+  if (values.length < 2) return <div className={cn("h-8", className)} />;
+  const step = w / (values.length - 1);
+  const pts = values.map((v, i) => [i * step, h - (Math.max(0, Math.min(100, v)) / 100) * (h - 2) - 1] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn("h-8 w-full", className)} aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={`${line} L${w},${h} L0,${h} Z`} fill={`url(#${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}

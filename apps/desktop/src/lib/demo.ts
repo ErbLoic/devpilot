@@ -1,7 +1,7 @@
 // Données fictives du mode démo (`npm run dev` puis http://localhost:1420/?demo).
 // Sert uniquement à travailler l'interface sans le moteur : jamais embarqué en production.
 import { ApiError } from "./api";
-import type { Container, LifecycleReport, Notification, Overview, ProjectConfig, ProjectItem, SystemSnapshot, WslStatus } from "./types";
+import type { Container, DevEvent, LifecycleReport, Notification, Overview, ProjectConfig, ProjectItem, SystemSnapshot, WslStatus } from "./types";
 
 const GB = 1024 ** 3;
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
@@ -269,4 +269,30 @@ export async function demoCall<T>(cmd: string, args: Record<string, unknown> = {
   const h = handlers[cmd];
   if (!h) throw new ApiError({ message: `« ${cmd} » n'est pas simulé en mode démo.`, hint: "Lancez l'application de bureau pour des données réelles.", exit_code: 1 });
   return (await h(args)) as T;
+}
+
+let seeded = false;
+
+/** Quelques lignes de journal fictives (une seule fois par chargement). */
+export function demoEvents(): DevEvent[] {
+  if (seeded) return [];
+  seeded = true;
+  const t = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+  const ev = (s: number, source: string, kind: DevEvent["kind"]): DevEvent => ({ run_id: "demo", at: t(s), source, kind });
+  return [
+    ev(240, "boutique", { type: "step_started", step: "docker compose up" }),
+    ev(238, "boutique", { type: "stdout", line: " Container boutique-database-1  Started" }),
+    ev(236, "boutique", { type: "stdout", line: " Container boutique-php-1  Started" }),
+    ev(235, "boutique", { type: "stderr", line: " Container boutique-mailer-1  Error: healthcheck failed" }),
+    ev(234, "boutique", { type: "step_finished", step: "docker compose up", status: "ok", message: "3 services" }),
+    ev(230, "boutique", { type: "step_started", step: "composer install" }),
+    ev(228, "boutique", { type: "stdout", line: "Nothing to install, update or remove" }),
+    ev(227, "boutique", { type: "warning", message: "composer.lock n'est pas à jour avec composer.json" }),
+    ev(226, "boutique", { type: "step_finished", step: "composer install", status: "ok" }),
+    ev(120, "api-catalogue", { type: "step_started", step: "phpstan" }),
+    ev(90, "api-catalogue", { type: "stdout", line: " [ERROR] Found 2 errors" }),
+    ev(89, "api-catalogue", { type: "step_finished", step: "phpstan", status: "error", message: "code 1" }),
+    ev(30, "workday", { type: "info", message: "Journée démarrée (profil « défaut »)" }),
+    ev(5, "boutique", { type: "exited", code: 0, duration_ms: 8400 }),
+  ];
 }
