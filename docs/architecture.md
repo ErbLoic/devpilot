@@ -100,3 +100,6 @@ Règles :
 - reqwest : le `Display` d'une erreur cache sa cause. Utiliser la chaîne `source()` (voir `error_chain` dans `git/src/gitlab.rs`).
 - Un nom d'hôte court (`https://serveur`) doit être joint sans proxy, comme le fait Windows (`is_intranet_host`).
 - `npx tauri dev` recompile et relance l'application à chaque modification Rust ; une modification TS est rechargée à chaud.
+- `std::process::Command` hérite de toutes les poignées héritables : un processus qui survit à DevPilot (console, serveur) garderait ouvertes ses sorties, et un `devpilot … | tee` ne se terminerait jamais. Pour une console indépendante, utiliser `spawn_in_console`.
+- `symfony server:stop` n'arrête pas, sous Windows, un serveur lancé au premier plan. Il affiche pourtant « Stopping ». Passer par `Engine::symfony_server_stop`.
+- sysinfo ne lit pas les lignes de commande avec `refresh_processes` : utiliser `refresh_processes_specifics(…, ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always))`.
