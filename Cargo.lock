@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "clap",
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-config"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "devpilot-core",
  "directories",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-desktop"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-docker"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "devpilot-core",
  "devpilot-executor",
@@ -1071,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-engine"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1103,7 +1103,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-executor"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-git"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "devpilot-core",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-monitor"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "devpilot-core",
  "devpilot-executor",
@@ -1147,7 +1147,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-security"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "devpilot-core",
  "keyring",
@@ -1157,7 +1157,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-storage"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "devpilot-config",
@@ -1172,7 +1172,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-symfony"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "devpilot-core",
  "devpilot-docker",
@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "devpilot-workflow"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
