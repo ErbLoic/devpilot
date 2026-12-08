@@ -23,6 +23,12 @@ DevPilot détecte Docker, PHP, Node.js et WSL, mais ne les installe jamais.
 - **Bases de données** : connexions à gauche (types repérés par couleur, cadenas = lecture seule, « distant » en orange), puis les tables (filtrables), puis l'éditeur SQL et les données.
 - **Client API** : collections et historique à gauche ; en haut méthode + URL + Envoyer, au milieu Params/Headers/Body/Auth, en bas la réponse. Le menu « ⋯ » regroupe import/export et l'import cURL.
 - **Outils** : utilitaires classés par catégorie (formats, encodage, générateurs, texte et dates, référence, snippets).
+- **Docker** : quatre tuiles résument conteneurs, images, volumes et espace récupérable (un clic ouvre l'onglet). Les conteneurs sont groupés par projet ; « Afficher les arrêtés » montre aussi ceux à l'arrêt. « Libérer de l'espace » : activez ce que vous voulez nettoyer, l'espace gagné est estimé avant confirmation ; les volumes ne sont jamais touchés.
+- **Symfony** : la console liste les commandes par espace de noms (double-clic pour exécuter) et propose des raccourcis par thème ; un triangle orange signale celles qui modifient la base. Les routes se filtrent par méthode ; Doctrine indique les migrations en attente.
+- **Ma journée** : les étapes du démarrage s'activent par interrupteur, dans l'ordre où elles s'exécutent ; « Simuler » montre ce qui serait fait sans rien lancer.
+- **Système** et **Journaux** : jauges avec historique récent ; le journal se filtre par niveau (erreurs, alertes, étapes, sortie) et par source, et se met en pause.
+- **Paramètres** : sections accessibles depuis la colonne de gauche (apparence, intégration Windows, comptes Git, notifications, IDE, données).
+- **Terminal** : un onglet par session, comme dans Windows Terminal ; choisissez le shell du prochain onglet dans la barre (PowerShell, CMD, WSL, conteneur Docker).
 
 ## Windows et WSL
 Chaque projet choisit son environnement : `environment = "windows"` ou `"wsl"` avec `distribution = "Ubuntu"`. Les composants peuvent s'exécuter ailleurs : `symfony.execution`/`frontend.execution` = `project`, `windows`, `wsl` ou `docker`.
