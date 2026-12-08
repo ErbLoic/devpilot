@@ -63,6 +63,9 @@ const containers: Container[] = [
   { id: "a4", name: "redis-cache", image: "redis:7", state: "exited", status: "Exited (0) 3 days ago", ports: "", networks: "bridge", running_for: "3 days" },
 ];
 
+let desktop = { autostart: false, shortcut: "Ctrl+Alt+D", default_shortcut: "Ctrl+Alt+D" };
+let forgeNotif = { enabled: true, interval_minutes: 5, pipeline_failed: true, pipeline_succeeded: false, review_requested: true, assigned_issue: true, windows_toasts: true };
+
 const dockerLists: Record<string, unknown[]> = {
   containers,
   stats: [
@@ -251,10 +254,15 @@ const handlers: Record<string, Handler> = {
   docker_inspect: (a) => ({ Id: a.id, Config: { Image: containers.find((c) => c.id === a.id)?.image }, State: { Status: "running" } }),
   app_info: () => ({ version: "0.1.1-demo", config_dir: "C:\\Users\\demo\\.devpilot", data_dir: "C:\\Users\\demo\\.devpilot\\data", portable: false }),
   detect_ides: () => [{ id: "vscode", name: "Visual Studio Code", path: "code" }, { id: "phpstorm", name: "PhpStorm", path: "phpstorm64.exe" }],
-  desktop_settings: () => ({ autostart: false, shortcut: "Ctrl+Alt+D", default_shortcut: "Ctrl+Alt+D" }),
-  forge_notif_settings: () => ({ pipelines: true, reviews: true, mentions: true, interval_minutes: 5 }),
+  desktop_settings: () => desktop,
+  set_autostart: (a) => void (desktop = { ...desktop, autostart: !!a.enabled }),
+  set_global_shortcut: (a) => void (desktop = { ...desktop, shortcut: String(a.shortcut) }),
+  forge_notif_settings: () => forgeNotif,
+  save_forge_notif_settings: (a) => void (forgeNotif = a.settings as typeof forgeNotif),
+  poll_forges: () => [],
+  reset_settings: () => null,
   gitlab_accounts: () => [],
-  github_accounts: () => [],
+  github_accounts: () => [{ url: "github.com", username: "dev-demo", is_default: true, token_stored: true, valid: true }],
   project_forge: () => null,
   git_overview: () => gitOverview(),
   git_query: (a) => {

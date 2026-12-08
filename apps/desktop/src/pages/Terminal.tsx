@@ -3,11 +3,11 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useQuery } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
-import { Columns2, ExternalLink, Plus, SquareTerminal, X } from "lucide-react";
+import { Columns2, ExternalLink, Folder, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useProjects } from "@/components/Topbar";
-import { Button, Select } from "@/components/ui";
+import { Button, Empty, Kbd, Segmented, Select } from "@/components/ui";
 import { call, errorMessage, inTauri, tauriRuntime } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import type { Container, WslStatus } from "@/lib/types";
@@ -95,10 +95,19 @@ function Pane({ spec, active, onExit }: { spec: PaneSpec; active: boolean; onExi
     // La session est liée au panneau : ouverte une seule fois.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={ref} className={cn("h-full min-w-0 flex-1 overflow-hidden rounded-md border p-1", active ? "border-accent/40" : "")} style={{ background: theme().background }} />;
+  return <div ref={ref} className={cn("h-full min-w-0 flex-1 overflow-hidden rounded-lg border p-1.5", active && "border-accent/40")} style={{ background: theme().background }} />;
 }
 
 let counter = 0;
+
+const SHELLS: { id: Shell; label: string; color: string }[] = [
+  { id: "powershell", label: "PowerShell", color: "#3b82f6" },
+  { id: "pwsh", label: "PowerShell 7", color: "#6366f1" },
+  { id: "cmd", label: "CMD", color: "#94a3b8" },
+  { id: "wsl", label: "WSL", color: "#f97316" },
+  { id: "docker", label: "Docker", color: "#0ea5e9" },
+];
+const shellColor = (s: Shell) => SHELLS.find((x) => x.id === s)?.color ?? "#94a3b8";
 
 /** Page terminal : reste montée en arrière-plan pour conserver les sessions. */
 export function TerminalPage({ visible }: { visible: boolean }) {
@@ -155,52 +164,92 @@ export function TerminalPage({ visible }: { visible: boolean }) {
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const running = containers?.filter((c) => c.state === "running") ?? [];
+  const canSplit = !!current && (tabs.find((t) => t.key === current)?.panes.length ?? 0) < 2;
+  const unavailable = tauriRuntime ? undefined : "Disponible dans l'application de bureau";
   return (
     <div className={cn("flex h-[calc(100vh-3rem)] flex-col", !visible && "hidden")}>
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-        <SquareTerminal className="size-4 text-muted-foreground" />
-        <Select value={shell} onChange={(e) => setShell(e.target.value as Shell)}>
-          <option value="powershell">PowerShell</option>
-          <option value="pwsh">PowerShell 7</option>
-          <option value="cmd">CMD</option>
-          <option value="wsl" disabled={!wsl?.installed}>WSL</option>
-          <option value="docker">Shell Docker</option>
-        </Select>
+      {/* Onglets, à la manière de Windows Terminal. */}
+      <div className="flex h-10 shrink-0 items-end gap-1 border-b bg-sidebar/40 px-2">
+        <h1 className="sr-only">Terminal</h1>
+        <div className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto">
+          {tabs.map((t) => {
+            const on = t.key === current;
+            return (
+              <div
+                key={t.key}
+                className={cn(
+                  "group flex h-8 max-w-[240px] shrink-0 items-center gap-2 rounded-t-lg border border-b-0 pl-3 pr-1 text-[12px] transition-colors",
+                  on ? "border-border bg-background text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
+                <button onClick={() => setCurrent(t.key)} className="flex min-w-0 items-center gap-2">
+                  {t.panes.map((p) => <span key={p.key} className="size-2 shrink-0 rounded-full" style={{ background: shellColor(p.shell) }} />)}
+                  <span className="truncate">{t.panes.map((p) => p.title).join("  |  ")}</span>
+                </button>
+                <button onClick={() => t.panes.forEach((p) => closePane(t.key, p.key))} aria-label="Fermer l'onglet" className={cn("rounded p-1 hover:bg-muted", !on && "opacity-0 group-hover:opacity-100")}>
+                  <X className="size-3" />
+                </button>
+              </div>
+            );
+          })}
+          <button onClick={newTab} disabled={!!unavailable} title={unavailable ?? `Nouvel onglet ${SHELLS.find((s) => s.id === shell)?.label}`} aria-label="Nouvel onglet" className="mb-1 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40">
+            <Plus className="size-4" />
+          </button>
+        </div>
+        <div className="mb-1 flex shrink-0 gap-0.5">
+          <Button size="icon" variant="ghost" title="Diviser l'onglet" aria-label="Diviser l'onglet" disabled={!canSplit} onClick={split}><Columns2 /></Button>
+          <Button size="icon" variant="ghost" title="Ouvrir dans Windows Terminal" aria-label="Ouvrir dans Windows Terminal" onClick={() => call("open_windows_terminal", { cwd: project?.config.project.path ?? null, distribution: shell === "wsl" ? distro || null : null }).catch((e) => toast.error(errorMessage(e)))}><ExternalLink /></Button>
+        </div>
+      </div>
+
+      {/* Paramètres du prochain terminal. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b px-3 py-1.5 text-[12px]">
+        <span className="text-muted-foreground">Nouveau :</span>
+        <Segmented
+          value={shell}
+          onChange={setShell}
+          options={SHELLS.filter((s) => s.id !== "wsl" || wsl?.installed).map((s) => ({
+            id: s.id,
+            label: <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: s.color }} />{s.label}</span>,
+          }))}
+        />
         {shell === "wsl" && (
-          <Select value={distro} onChange={(e) => setDistro(e.target.value)}>
+          <Select className="h-7 w-auto" value={distro} onChange={(e) => setDistro(e.target.value)} aria-label="Distribution WSL">
             <option value="">Distribution par défaut</option>
             {wsl?.distributions.filter((d) => d.name !== "docker-desktop").map((d) => <option key={d.name}>{d.name}</option>)}
           </Select>
         )}
         {shell === "docker" && (
-          <Select value={container} onChange={(e) => setContainer(e.target.value)}>
+          <Select className="h-7 w-auto" value={container} onChange={(e) => setContainer(e.target.value)} aria-label="Conteneur">
             <option value="">{running.length ? "Conteneur…" : "Aucun conteneur actif"}</option>
             {running.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
           </Select>
         )}
-        <span className="text-[12px] text-muted-foreground">{project ? `dossier : ${project.config.project.path}` : "dossier : profil utilisateur"}</span>
-        <div className="ml-auto flex gap-1">
-          <Button size="sm" onClick={newTab}><Plus /> Onglet</Button>
-          <Button size="sm" variant="secondary" disabled={!current || (tabs.find((t) => t.key === current)?.panes.length ?? 0) >= 2} onClick={split}><Columns2 /> Diviser</Button>
-          <Button size="sm" variant="ghost" onClick={() => call("open_windows_terminal", { cwd: project?.config.project.path ?? null, distribution: shell === "wsl" ? distro || null : null }).catch((e) => toast.error(errorMessage(e)))}><ExternalLink /> Windows Terminal</Button>
-        </div>
+        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground" title={project?.config.project.path}>
+          <Folder className="size-3.5 shrink-0" />
+          <span className="truncate font-mono text-[11.5px]">{project ? project.config.project.path : "profil utilisateur"}</span>
+        </span>
+        <span className="ml-auto hidden items-center gap-1 text-[11px] text-muted-foreground xl:flex">
+          <Kbd>Ctrl</Kbd><Kbd>Maj</Kbd><Kbd>C</Kbd> / <Kbd>V</Kbd> copier, coller
+        </span>
       </div>
-      <div className="flex items-center gap-1 border-b px-2">
-        {tabs.map((t) => (
-          <div key={t.key} className={cn("flex items-center gap-1 border-b-2 px-2 py-1.5", t.key === current ? "border-accent" : "border-transparent text-muted-foreground")}>
-            <button onClick={() => setCurrent(t.key)} className="text-[12px]">{t.panes.map((p) => p.title).join(" | ")}</button>
-            <button onClick={() => t.panes.forEach((p) => closePane(t.key, p.key))} aria-label="Fermer l'onglet" className="rounded p-0.5 hover:bg-muted"><X className="size-3" /></button>
-          </div>
-        ))}
-        <span className="ml-auto pr-2 text-[11px] text-muted-foreground">Ctrl+Shift+C / Ctrl+Shift+V : copier / coller</span>
-      </div>
-      <div className="relative min-h-0 flex-1 p-2">
+
+      <div className="relative min-h-0 flex-1 bg-background p-2">
         {tabs.map((t) => (
           <div key={t.key} className={cn("absolute inset-2 flex gap-2", t.key !== current && "invisible")}>
-            {t.panes.map((p) => <Pane key={p.key} spec={p} active={t.key === current} onExit={() => closePane(t.key, p.key)} />)}
+            {t.panes.map((p) => <Pane key={p.key} spec={p} active={t.key === current && t.panes.length > 1} onExit={() => closePane(t.key, p.key)} />)}
           </div>
         ))}
-        {!tabs.length && <div className="flex h-full items-center justify-center text-muted-foreground">Aucun terminal ouvert.</div>}
+        {!tabs.length && (
+          <div className="flex h-full items-center justify-center">
+            <Empty
+              icon={<SquareTerminal />}
+              title="Aucun terminal ouvert"
+              description={unavailable ? "Le terminal intégré (PowerShell, CMD, WSL, conteneurs) fonctionne dans l'application de bureau." : "Choisissez un shell ci-dessus puis ouvrez un onglet. Le dossier du projet actif est utilisé."}
+              action={<Button onClick={newTab} disabled={!!unavailable}><Plus /> Ouvrir un terminal</Button>}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
