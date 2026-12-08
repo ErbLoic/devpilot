@@ -45,6 +45,7 @@ Le démarrage suit cet ordre : Docker Compose, commandes de préparation (`[[com
 - Pour chaque étape, DevPilot conserve la durée et la fin de la sortie (secrets masqués). En cas d'échec, il affiche la cause probable et propose des corrections : installer l'outil manquant, relancer, ignorer l'étape, `composer update --lock`, arrêter un serveur Symfony déjà lancé, démarrer Docker Desktop.
 - Les corrections exécutables forment une liste fermée : aucune commande libre n'est lancée.
 - En CLI, ignorer une étape : `devpilot project start --skip "composer audit"`.
+- **Serveur Symfony sur votre PC** (projet Windows) : `symfony server:start` s'ouvre dans sa propre console, titrée « Symfony - <projet> ». Vous y voyez les requêtes et les erreurs, et il continue de tourner même si DevPilot est fermé. S'il tourne déjà, aucune nouvelle console n'est ouverte. Stop ferme cette console. Pour revenir au mode discret (`symfony server:start -d`), décochez « L'ouvrir dans sa propre console Windows » dans les réglages du projet (`server_console = false` dans `[symfony]`). En WSL, le serveur reste toujours en mode discret.
 
 ```toml
 [[commands.start]]

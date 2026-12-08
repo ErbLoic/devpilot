@@ -27,7 +27,7 @@ export interface ProjectConfig {
     links: { label: string; url: string }[];
   };
   docker: { enabled: boolean; context?: string; compose_files: string[]; profiles: string[]; services: string[] };
-  symfony: { enabled: boolean; execution: string; service?: string; console: string; use_symfony_server: boolean };
+  symfony: { enabled: boolean; execution: string; service?: string; console: string; use_symfony_server: boolean; server_console?: boolean };
   frontend: { enabled: boolean; execution: string; package_manager: string; script?: string };
   messenger: { enabled: boolean; transports: string[] };
   health: { urls: string[]; tcp: string[]; timeout_seconds: number };

@@ -18,6 +18,7 @@ pub mod notify;
 pub mod projects;
 pub mod report;
 pub mod status;
+pub mod symfony_server;
 pub mod workday;
 
 use devpilot_config::{AppPaths, ProjectConfig};

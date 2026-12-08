@@ -16,5 +16,9 @@ tracing.workspace = true
 which.workspace = true
 chrono.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Console séparée sans héritage de poignées (`spawn_in_console`).
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+
 [dev-dependencies]
 tempfile.workspace = true

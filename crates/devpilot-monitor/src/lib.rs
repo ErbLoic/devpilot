@@ -7,7 +7,7 @@ use devpilot_security::{require_confirmation, Risk};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
-use sysinfo::{Disks, Networks, Pid, ProcessesToUpdate, System};
+use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemSnapshot {
@@ -130,6 +130,48 @@ fn process_names() -> HashMap<u32, String> {
         .iter()
         .map(|(p, pr)| (p.as_u32(), pr.name().to_string_lossy().into_owned()))
         .collect()
+}
+
+/// Un maillon de la chaîne des parents d'un processus.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessLink {
+    pub pid: u32,
+    pub name: String,
+    pub command_line: String,
+}
+
+/// Le processus `pid` puis ses parents successifs (au plus `depth` maillons).
+pub async fn process_chain(pid: u32, depth: usize) -> Vec<ProcessLink> {
+    tokio::task::spawn_blocking(move || {
+        let mut sys = System::new();
+        // Lignes de commande comprises (non lues par défaut).
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        let mut chain = Vec::new();
+        let mut cur = Some(Pid::from_u32(pid));
+        while let Some(p) = cur.and_then(|p| sys.process(p)) {
+            if chain.len() >= depth {
+                break;
+            }
+            chain.push(ProcessLink {
+                pid: p.pid().as_u32(),
+                name: p.name().to_string_lossy().into_owned(),
+                command_line: p
+                    .cmd()
+                    .iter()
+                    .map(|a| a.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            });
+            cur = p.parent().filter(|pp| *pp != p.pid());
+        }
+        chain
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Analyse `netstat -ano` (Windows).

@@ -151,6 +151,10 @@ pub struct SymfonySection {
     /// Démarrer `symfony server:start` lors du démarrage du projet.
     #[serde(default)]
     pub use_symfony_server: bool,
+    /// Sous Windows : ouvrir le serveur dans sa propre console (il continue de
+    /// tourner même DevPilot fermé). Sinon `symfony server:start -d`.
+    #[serde(default = "yes")]
+    pub server_console: bool,
 }
 
 impl Default for SymfonySection {
@@ -161,6 +165,7 @@ impl Default for SymfonySection {
             service: None,
             console: default_console(),
             use_symfony_server: false,
+            server_console: true,
         }
     }
 }

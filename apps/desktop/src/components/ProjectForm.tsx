@@ -108,6 +108,11 @@ export function ProjectForm({ value, onChange, detection }: { value: FullConfig;
 
         <Section icon={<Boxes />} title="Symfony" hint="Console bin/console, routes, migrations" enabled={c.symfony.enabled} onToggle={(v) => set("symfony", { enabled: v })}>
           <Check label="Lancer le serveur Symfony au démarrage (symfony server:start)" checked={c.symfony.use_symfony_server} onChange={(v) => set("symfony", { use_symfony_server: v })} />
+          {c.symfony.use_symfony_server && c.project.environment !== "wsl" && (
+            <div className="pl-6">
+              <Check label="L'ouvrir dans sa propre console Windows (il continue même DevPilot fermé)" checked={c.symfony.server_console ?? true} onChange={(v) => set("symfony", { server_console: v })} />
+            </div>
+          )}
           <Field label="PHP s'exécute">
             <Select className="w-64" value={c.symfony.execution} onChange={(e) => set("symfony", { execution: e.target.value })}>
               <option value="project">sur le poste</option>

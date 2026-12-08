@@ -77,6 +77,7 @@ Légende : ✅ fait et testé · 🟡 fait, validation manuelle restante · ⏳ 
 - ✅ Refonte visuelle (branche `ui/refonte`) : thème graphite clair/sombre, nouveaux composants communs, menu réductible avec sélecteur du projet actif, barre du haut contextuelle, vue d'ensemble « cockpit » (jauges, activité récente), fiche projet à action principale unique, palette Ctrl+K revue, mode démo navigateur (`?demo`) — 🟡 à valider dans la GUI Tauri et en E2E
 - ✅ Refonte des pages outils : Git (onglet Modifications par défaut, fichiers indexés / non indexés, dépôts en liste cliquable), Bases de données (client SQL pleine hauteur, filtre des tables), Client API (disposition requête / réponse), Outils (catégories) — 🟡 à valider dans la GUI Tauri et en E2E
 - ✅ Refonte des pages restantes : Ma journée (frise d'étapes à interrupteurs), Système (jauges CPU/RAM avec historique), Journaux (filtres par niveau et source), Docker (tuiles de synthèse, nettoyage en cartes), Symfony (commandes groupées, routes filtrables, actions Doctrine/Composer), Paramètres (sections, interrupteurs, aperçu des thèmes), Terminal (onglets façon Windows Terminal) — 🟡 à valider dans la GUI Tauri et en E2E
+- ✅ Serveur Symfony dans sa propre console Windows (continue après la fermeture de DevPilot, fermé par Stop), réglage `symfony.server_console`
 - ⏳ Signature de code des installeurs (en attente de SignPath Foundation)
 - ⏳ Registry GitHub (Packages), déplacement des cartes Kanban
 - ⏳ Surveillance des fichiers (`notify`) et Bollard : non utilisés (CLI Docker suffisante)

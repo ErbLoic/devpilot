@@ -308,7 +308,12 @@ impl Engine {
     pub async fn run_quick_fix(&self, slug: &str, id: &str, confirmed: bool) -> Result<String> {
         let cfg = self.project(slug)?;
         let (program, args): (&str, Vec<&str>) = match id {
-            "symfony_server_stop" => ("symfony", vec!["server:stop"]),
+            "symfony_server_stop" => {
+                let msg = self
+                    .symfony_server_stop(&cfg, &CancellationToken::new())
+                    .await?;
+                return Ok(format!("Serveur Symfony {msg}"));
+            }
             "composer_update_lock" => {
                 require_confirmation(
                     Risk::Sensitive,
@@ -548,8 +553,47 @@ impl Engine {
                     self,
                     "symfony server:start",
                     "simulated",
-                    "symfony server:start -d",
+                    if crate::symfony_server::uses_console(&cfg) {
+                        "symfony server:start (console séparée)"
+                    } else {
+                        "symfony server:start -d"
+                    },
                 );
+            } else if crate::symfony_server::uses_console(&cfg) {
+                let t = Instant::now();
+                match self.symfony_server_start_console(&cfg, cancel).await {
+                    Ok((url, opened)) => rep.push_ex(
+                        self,
+                        "symfony server:start",
+                        "ok",
+                        if opened {
+                            format!("démarré dans sa console · {url}")
+                        } else {
+                            format!("déjà démarré · {url}")
+                        },
+                        Extra {
+                            duration_ms: ms(t),
+                            ..Default::default()
+                        },
+                    ),
+                    Err(e) => {
+                        let text = e.to_string();
+                        let (hint, fixes) =
+                            diagnose("symfony server:start", "symfony", &text, true);
+                        rep.push_ex(
+                            self,
+                            "symfony server:start",
+                            "error",
+                            text,
+                            Extra {
+                                duration_ms: ms(t),
+                                hint,
+                                fixes,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
             } else if let Some(env) = cfg.environment_for(cfg.symfony.execution) {
                 let t = Instant::now();
                 let ex = executor_for(&env);
@@ -829,16 +873,9 @@ impl Engine {
         if cfg.symfony.enabled && cfg.symfony.use_symfony_server {
             if dry_run {
                 rep.push(self, "symfony server:stop", "simulated", "");
-            } else if let Some(env) = cfg.environment_for(cfg.symfony.execution) {
-                let spec = CommandSpec::new("symfony")
-                    .arg("server:stop")
-                    .cwd(cfg.project.path.clone())
-                    .timeout(Duration::from_secs(60));
-                match executor_for(&env)
-                    .run(&spec, self.sink().as_ref(), cancel)
-                    .await
-                {
-                    Ok(_) => rep.push(self, "symfony server:stop", "ok", "arrêté"),
+            } else if cfg.environment_for(cfg.symfony.execution).is_some() {
+                match self.symfony_server_stop(&cfg, cancel).await {
+                    Ok(msg) => rep.push(self, "symfony server:stop", "ok", msg),
                     Err(e) => rep.push(self, "symfony server:stop", "warning", e.to_string()),
                 }
             }
