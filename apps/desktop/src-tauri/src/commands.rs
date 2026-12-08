@@ -164,6 +164,29 @@ async fn add_project(s: State<'_, AppState>, toml: String) -> R<Value> {
     j(eng(&s).add_project(cfg).map_err(e)?)
 }
 
+/// Ajout depuis le formulaire guidé : configuration structurée, validée comme le TOML.
+#[tauri::command]
+async fn add_project_config(s: State<'_, AppState>, config: ProjectConfig) -> R<Value> {
+    let cfg = ProjectConfig::from_toml(&config.to_toml().map_err(e)?).map_err(e)?;
+    j(eng(&s).add_project(cfg).map_err(e)?)
+}
+
+#[tauri::command]
+async fn update_project_config(
+    s: State<'_, AppState>,
+    slug: String,
+    config: ProjectConfig,
+) -> R<()> {
+    let toml = config.to_toml().map_err(e)?;
+    update_project(s, slug, toml).await
+}
+
+/// TOML équivalent à une configuration (mode avancé du formulaire).
+#[tauri::command]
+async fn project_config_toml(config: ProjectConfig) -> R<String> {
+    config.to_toml().map_err(e)
+}
+
 #[tauri::command]
 async fn update_project(s: State<'_, AppState>, slug: String, toml: String) -> R<()> {
     let cfg = ProjectConfig::from_toml(&toml).map_err(e)?;
@@ -1520,6 +1543,9 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         scan_project,
         validate_project_toml,
         add_project,
+        add_project_config,
+        update_project_config,
+        project_config_toml,
         update_project,
         duplicate_project,
         archive_project,

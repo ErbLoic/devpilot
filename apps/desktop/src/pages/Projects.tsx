@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LifecycleView } from "@/components/Reports";
 import { useProjects } from "@/components/Topbar";
-import { Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, Input, Label, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, Dot, Empty, ErrorBox, Input, Label, PageHeader, Pre, Select, SkeletonRows, StatusBadge, Tabs } from "@/components/ui";
 import { confirmAction, runAction } from "@/lib/actions";
 import { call, errorMessage } from "@/lib/api";
 import { PathInput } from "@/components/PathInput";
+import { ProjectForm, type Detection, type FullConfig } from "@/components/ProjectForm";
 import { useApp } from "@/lib/store";
 import type { DoctorReport, LifecycleReport, ProjectConfig, ProjectItem, WslStatus } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
@@ -112,7 +113,7 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
         onChange={setTab}
         tabs={[
           { id: "overview", label: "Vue d'ensemble" },
-          { id: "config", label: "Configuration" },
+          { id: "config", label: "Réglages" },
           { id: "doctor", label: "Doctor" },
           ...(c.docker.enabled ? [{ id: "services" as const, label: "Services" }] : []),
           { id: "processes", label: "Processus" },
@@ -209,27 +210,29 @@ function ProjectDetail({ item }: { item: ProjectItem }) {
 }
 
 function ConfigEditor({ slug, onSaved }: { slug: string; onSaved: () => void }) {
-  const { data } = useQuery<{ toml: string }>({ queryKey: ["project", slug], queryFn: () => call("get_project", { slug }) });
-  const [text, setText] = useState<string | null>(null);
+  const { data, refetch } = useQuery<{ config: FullConfig }>({ queryKey: ["project", slug], queryFn: () => call("get_project", { slug }) });
+  const [draft, setDraft] = useState<FullConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const value = text ?? data?.toml ?? "";
+  const value = draft ?? data?.config;
+  if (!value) return <Card><SkeletonRows /></Card>;
   return (
     <Card>
       <CardHeader
-        title="Configuration TOML"
-        description="Validée avant enregistrement. Ne stockez aucun secret ici : utilisez le Gestionnaire d'identifiants."
+        title="Réglages du projet"
+        description="Ne stockez aucun secret ici : utilisez le Gestionnaire d'identifiants."
         actions={
           <>
-            <Button variant="ghost" size="sm" disabled={text == null} onClick={() => { setText(null); setErr(null); }}>Annuler</Button>
+            <Button variant="ghost" size="sm" disabled={!draft} onClick={() => { setDraft(null); setErr(null); }}>Annuler</Button>
             <Button
               size="sm"
-              disabled={text == null}
+              disabled={!draft}
               onClick={async () => {
                 try {
-                  await call("update_project", { slug, toml: value });
-                  toast.success("Configuration enregistrée");
-                  setText(null);
+                  await call("update_project_config", { slug, config: value });
+                  toast.success("Réglages enregistrés");
+                  setDraft(null);
                   setErr(null);
+                  void refetch();
                   onSaved();
                 } catch (e) {
                   setErr(errorMessage(e));
@@ -242,7 +245,9 @@ function ConfigEditor({ slug, onSaved }: { slug: string; onSaved: () => void }) 
         }
       />
       {err && <div className="border-b bg-danger/5 px-4 py-2 text-[12px] text-danger">{err}</div>}
-      <Textarea className="min-h-[520px] rounded-none border-0" value={value} onChange={(e) => setText(e.target.value)} />
+      <div className="p-4">
+        <ProjectForm value={value} onChange={setDraft} />
+      </div>
     </Card>
   );
 }
@@ -397,8 +402,8 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
   const [path, setPath] = useState("");
   const [env, setEnv] = useState<"windows" | "wsl">("windows");
   const [distro, setDistro] = useState("");
-  const [scan, setScan] = useState<{ detection: { project_type: string; markers: string[]; notes: string[]; compose_services: string[]; env_keys: string[] }; toml: string } | null>(null);
-  const [toml, setToml] = useState("");
+  const [scan, setScan] = useState<{ detection: Detection & { proposal: FullConfig } } | null>(null);
+  const [cfg, setCfg] = useState<FullConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { data: wsl } = useQuery<WslStatus>({ queryKey: ["wsl"], queryFn: () => call("wsl_status") });
@@ -413,7 +418,7 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
     try {
       const r = await call<typeof scan>("scan_project", { path: target.trim(), wsl: env === "wsl" ? distro : null });
       setScan(r);
-      setToml(r!.toml);
+      setCfg(r!.detection.proposal);
     } catch (e) {
       setErr(errorMessage(e));
     } finally {
@@ -425,10 +430,10 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setErr(null);
     try {
-      const cfg = await call<ProjectConfig>("add_project", { toml });
-      toast.success(`Projet « ${cfg.project.name} » ajouté`);
+      const saved = await call<ProjectConfig>("add_project_config", { config: cfg });
+      toast.success(`Projet « ${saved.project.name} » ajouté`);
       qc.invalidateQueries({ queryKey: ["projects"] });
-      openProject(cfg.project.slug);
+      openProject(saved.project.slug);
       onClose();
     } catch (e) {
       setErr(errorMessage(e));
@@ -443,7 +448,7 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       wide
       title="Ajouter un projet"
-      description="DevPilot analyse les fichiers du projet (sans exécuter aucun script) et propose une configuration modifiable."
+      description={scan ? "Cochez ce que DevPilot doit gérer pour ce projet. Tout reste modifiable ensuite." : "Choisissez le dossier : DevPilot l'analyse (sans exécuter aucun script) et vous propose les réglages."}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Annuler</Button>
@@ -478,19 +483,9 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {err && <div className="mt-3 rounded-md border border-danger/30 bg-danger/5 p-2 text-[12px] text-danger">{err}</div>}
-      {scan && (
-        <div className="mt-4 grid grid-cols-[240px_1fr] gap-4">
-          <div className="space-y-3 text-[12px]">
-            <div><div className="text-muted-foreground">Type détecté</div><Badge tone="accent">{scan.detection.project_type}</Badge></div>
-            <div><div className="text-muted-foreground">Fichiers détectés</div><div className="mt-1 flex flex-wrap gap-1">{scan.detection.markers.map((m) => <Badge key={m}>{m}</Badge>)}</div></div>
-            {!!scan.detection.compose_services.length && <div><div className="text-muted-foreground">Services Compose</div>{scan.detection.compose_services.join(", ")}</div>}
-            <div><div className="text-muted-foreground">Variables .env</div>{scan.detection.env_keys.length} (noms uniquement, valeurs non lues)</div>
-            {scan.detection.notes.map((n, i) => <div key={i} className="rounded border border-warning/30 bg-warning/5 p-2">{n}</div>)}
-          </div>
-          <div>
-            <Label hint="modifiable avant validation">Configuration proposée</Label>
-            <Textarea rows={22} value={toml} onChange={(e) => setToml(e.target.value)} />
-          </div>
+      {scan && cfg && (
+        <div className="mt-4">
+          <ProjectForm value={cfg} onChange={setCfg} detection={scan.detection} />
         </div>
       )}
     </Dialog>

@@ -477,6 +477,28 @@ impl ProjectConfig {
 mod tests {
     use super::*;
 
+    #[test]
+    fn json_roundtrip_keeps_commands() {
+        // Le formulaire de la GUI envoie la configuration en JSON.
+        let mut cfg = ProjectConfig::new("Démo", r"C:\Dev\demo");
+        cfg.commands.start.push(CustomCommand {
+            name: "composer audit".into(),
+            program: "composer".into(),
+            args: vec!["audit".into()],
+            cwd: None,
+            execution: Execution::Project,
+            background: false,
+            approved: true,
+            continue_on_error: true,
+        });
+        let json = serde_json::to_value(&cfg).unwrap();
+        let back: ProjectConfig = serde_json::from_value(json).unwrap();
+        assert_eq!(back, cfg);
+        let toml = back.to_toml().unwrap();
+        assert!(toml.contains("continue_on_error = true"));
+        assert_eq!(ProjectConfig::from_toml(&toml).unwrap(), cfg);
+    }
+
     const WIN: &str = r#"
 schema_version = 1
 
