@@ -132,6 +132,31 @@ fn process_names() -> HashMap<u32, String> {
         .collect()
 }
 
+/// Nom des processus encore vivants parmi `pids` (lecture ciblée, rapide).
+pub async fn alive_process_names(pids: Vec<u32>) -> HashMap<u32, String> {
+    if pids.is_empty() {
+        return HashMap::new();
+    }
+    tokio::task::spawn_blocking(move || {
+        let wanted: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&wanted),
+            true,
+            ProcessRefreshKind::nothing(),
+        );
+        wanted
+            .iter()
+            .filter_map(|p| {
+                sys.process(*p)
+                    .map(|pr| (p.as_u32(), pr.name().to_string_lossy().into_owned()))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Un maillon de la chaîne des parents d'un processus.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProcessLink {

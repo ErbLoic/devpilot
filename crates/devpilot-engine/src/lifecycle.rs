@@ -969,6 +969,21 @@ impl Engine {
                 }
             }
         }
+        // Serveur Symfony CLI (console séparée ou -d) : il vit hors de DevPilot.
+        let servers = crate::symfony_server::running_servers().await;
+        if !servers.is_empty() {
+            for p in self.list_projects(false)? {
+                let c = &p.config;
+                if c.symfony.enabled
+                    && c.symfony.use_symfony_server
+                    && servers
+                        .iter()
+                        .any(|s| crate::symfony_server::same_dir(&s.dir, &c.project.path))
+                {
+                    out.push(p.slug);
+                }
+            }
+        }
         out.sort();
         out.dedup();
         Ok(out)

@@ -15,7 +15,7 @@ use devpilot_executor::{executor_for, kill_tree, CancellationToken, CommandSpec}
 use std::time::{Duration, Instant};
 
 /// Délai maximal d'attente du serveur après l'ouverture de sa console.
-const START_TIMEOUT: Duration = Duration::from_secs(30);
+const START_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// URL du serveur d'après `symfony server:status --no-ansi` (`None` = arrêté).
 pub fn listening_url(status: &str) -> Option<String> {
@@ -31,6 +31,80 @@ pub fn url_port(url: &str) -> Option<u16> {
     let rest = url.split("://").nth(1)?;
     let host = rest.split('/').next()?;
     host.rsplit_once(':')?.1.parse().ok()
+}
+
+/// Fichier `<hash>.pid` écrit par la Symfony CLI pour chaque serveur lancé.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct ServerPidFile {
+    pub dir: String,
+    pub pid: u32,
+    pub port: u16,
+    #[serde(default)]
+    pub scheme: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+impl ServerPidFile {
+    pub fn url(&self) -> String {
+        let scheme = if self.scheme.is_empty() {
+            "http"
+        } else {
+            &self.scheme
+        };
+        format!("{scheme}://127.0.0.1:{}", self.port)
+    }
+}
+
+/// Lit un fichier PID de serveur web (les workers ont aussi les leurs : ignorés).
+pub fn parse_pid_file(text: &str) -> Option<ServerPidFile> {
+    let f: ServerPidFile = serde_json::from_str(text).ok()?;
+    (f.name.is_empty() || f.name == "Web Server").then_some(f)
+}
+
+/// Chemin Windows comparable : séparateurs `\`, sans `\` final, en minuscules.
+pub fn same_dir(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    norm(a) == norm(b)
+}
+
+/// Dossiers où la Symfony CLI range ses fichiers PID (versions récentes puis anciennes).
+fn pid_dirs() -> Vec<std::path::PathBuf> {
+    let mut v = Vec::new();
+    if let Some(app) = std::env::var_os("APPDATA") {
+        v.push(std::path::Path::new(&app).join("symfony-cli").join("var"));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        v.push(std::path::Path::new(&home).join(".symfony5").join("var"));
+    }
+    v
+}
+
+/// Serveurs Symfony réellement en marche sur le poste : fichiers PID de la
+/// Symfony CLI dont le processus existe encore et s'appelle bien `symfony*`
+/// (un PID peut avoir été réattribué). Aucune commande n'est lancée.
+pub async fn running_servers() -> Vec<ServerPidFile> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let files: Vec<ServerPidFile> = pid_dirs()
+        .into_iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flatten()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "pid"))
+        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .filter_map(|t| parse_pid_file(&t))
+        .collect();
+    let names = devpilot_monitor::alive_process_names(files.iter().map(|f| f.pid).collect()).await;
+    files
+        .into_iter()
+        .filter(|f| {
+            names
+                .get(&f.pid)
+                .is_some_and(|n| n.to_ascii_lowercase().starts_with("symfony"))
+        })
+        .collect()
 }
 
 /// Le serveur du projet s'ouvre-t-il dans sa propre console ?
@@ -225,5 +299,25 @@ mod tests {
         cfg.symfony.server_console = true;
         cfg.symfony.execution = devpilot_config::Execution::Wsl;
         assert!(!uses_console(&cfg));
+    }
+
+    #[test]
+    fn reads_symfony_pid_files() {
+        let web = r#"{ "dir": "C:\\dev\\portfolio\\new_portfolio", "watch": null, "pid": 7336, "port": 8000, "scheme": "http", "args": null, "name": "Web Server" }"#;
+        let f = parse_pid_file(web).unwrap();
+        assert_eq!((f.pid, f.port), (7336, 8000));
+        assert_eq!(f.url(), "http://127.0.0.1:8000");
+        let worker = r#"{ "dir": "C:\\dev\\x", "pid": 1, "port": 0, "name": "messenger:consume" }"#;
+        assert!(parse_pid_file(worker).is_none());
+        assert!(parse_pid_file("pas du json").is_none());
+    }
+
+    #[test]
+    fn compares_windows_dirs() {
+        assert!(same_dir(
+            r"C:\dev\Portfolio Actuel\app\",
+            "c:/dev/portfolio actuel/app"
+        ));
+        assert!(!same_dir(r"C:\dev\app", r"C:\dev\app2"));
     }
 }
